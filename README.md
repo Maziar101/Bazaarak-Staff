@@ -46,8 +46,8 @@ The Chrome test needs Google Chrome installed and a web export built with the de
 
 ## Local Android signing
 
-The `local-apk` EAS profile selects the release APK format with local credentials. The signing key in `.signing/` and the matching `credentials.json` are excluded from Git. Keep a secure backup of both outside the checkout. Future updates require the same signer. Never include these files in an APK handoff.
+The `local-apk` EAS profile selects the release APK format with local credentials. The standalone `local-apk` and `preview` APKs target ARM64 devices. Development and store bundle builds keep the default architectures. See the [version code 2 size report](docs/android/RELEASE-SIZE.md). The signing key in `.signing/` and the matching `credentials.json` are excluded from Git. Keep a secure backup of both outside the checkout. Future updates require the same signer. Never include these files in an APK handoff.
 
 ## Delivery boundary
 
-The tracked native configuration lives in app.json and eas.json. Use an independent staff EAS project and signing credentials for any future builds. No customer app project ID, production keys, update channel or associated domain has been inherited.
+The tracked native configuration lives in app.json, app.config.js and eas.json. Use an independent staff EAS project and signing credentials for any future builds. No customer app project ID, production keys, update channel or associated domain has been inherited.
