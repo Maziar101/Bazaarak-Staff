@@ -1,0 +1,182 @@
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type TextProps,
+} from "react-native";
+import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
+import { lightColors as colors, layout, radii, spacing } from "@/theme/tokens";
+import { typography } from "@/theme/typography";
+import { surfaceShadow } from "@/theme/surface-shadow";
+import { Icon } from "./icon";
+
+export function Label({ style, ...rest }: TextProps) {
+  return <Text style={[styles.text, style]} {...rest} />;
+}
+export function Brand({ small = false }) {
+  const size = small ? 25 : 38;
+  return (
+    <View style={styles.brand}>
+      <Image
+        source={require("../../assets/logo.png")}
+        style={{ width: size, height: size }}
+      />
+      <Text
+        style={[styles.word, small && { fontSize: 15, letterSpacing: -0.45 }]}
+      >
+        Bazaarak
+      </Text>
+    </View>
+  );
+}
+export function Artwork({ type }: { type: "both" | "courier" | "support" }) {
+  return (
+    <View
+      style={{
+        mixBlendMode: "multiply",
+        overflow: "hidden",
+        width: type === "both" ? "100%" : "48%",
+        aspectRatio: type === "both" ? 1.8 : 1,
+        direction: "ltr",
+      }}
+    >
+      <Image
+        source={require("../../assets/staff.png")}
+        contentFit="contain"
+        style={{
+          width: type === "both" ? "100%" : "200%",
+          height: "100%",
+          marginLeft: type === "support" ? "-100%" : 0,
+        }}
+      />
+    </View>
+  );
+}
+export function Hero({ children }: { children: React.ReactNode }) {
+  return (
+    <LinearGradient
+      colors={["#f6efe5", colors.offer]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 0.6 }}
+      style={styles.hero}
+    >
+      {children}
+    </LinearGradient>
+  );
+}
+export function Primary({
+  label,
+  onPress,
+  busy = false,
+}: {
+  label: string;
+  onPress: () => void;
+  busy?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={busy}
+      accessibilityState={{ busy, disabled: busy }}
+      style={({ pressed }) => [
+        styles.primary,
+        (pressed || busy) && { opacity: 0.7 },
+      ]}
+      onPress={onPress}
+    >
+      {busy ? (
+        <ActivityIndicator color="white" />
+      ) : (
+        <>
+          <Label style={{ fontWeight: "700", color: colors.white }}>
+            {label}
+          </Label>
+          <Icon name="ArrowLeft" color={colors.white} />
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+export const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background, direction: "rtl" },
+  text: {
+    ...typography.body,
+    color: colors.text,
+    textAlign: "right",
+    writingDirection: "rtl",
+    lineHeight: 23,
+  },
+  brand: {
+    flexDirection: "row",
+    direction: "ltr",
+    gap: 5,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  word: {
+    fontWeight: "700",
+    color: colors.text,
+    fontSize: 25,
+    letterSpacing: -0.85,
+  },
+  hero: {
+    borderRadius: 22,
+    flexDirection: "row",
+    alignItems: "center",
+    overflow: "hidden",
+  },
+  primary: {
+    minHeight: 48,
+    borderRadius: 24,
+    backgroundColor: "#29292c",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: spacing.md,
+    flexDirection: "row",
+    ...surfaceShadow("0 6px 13px rgba(19,20,28,.14)"),
+  },
+  card: {
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    borderColor: colors.border,
+    borderWidth: 1,
+    padding: 18,
+    gap: 14,
+    ...surfaceShadow(colors.cardShadow),
+  },
+  page: {
+    width: "100%",
+    maxWidth: 510,
+    alignSelf: "center",
+    paddingHorizontal: layout.phoneGutter,
+    paddingVertical: spacing.lg,
+    gap: spacing.lg,
+  },
+  title: {
+    ...typography.sectionTitleSmall,
+    lineHeight: 38,
+    textAlign: "center",
+  },
+  subtitle: { color: colors.textMuted, textAlign: "center" },
+  link: { fontSize: 13, fontWeight: "600", color: "#575274" },
+  error: {
+    fontSize: 13,
+    color: colors.errorText,
+    backgroundColor: colors.errorBackground,
+    padding: 10,
+    borderRadius: radii.sm,
+  },
+  center: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+    gap: 16,
+    backgroundColor: "white",
+  },
+});
