@@ -1,0 +1,47 @@
+Bazaarak Courier & Support  /  Persian RTL  /  Design review 01
+25 December 2026
+
+Overview.jpg shows all 13 layouts. The numbers match individual PNGs in screens/.
+Each screen uses a 390 × 844 logical viewport rendered at 3×. These are static
+review images. The project and production services were left untouched.
+
+Shared
+01   Staff sign-in. The authenticated role determines the destination.
+
+Courier
+02   Platform courier with nearby offers from multiple stores
+13   Dedicated courier with an offer from the associated store only
+03   Offers before assignment
+04   Active delivery after pickup. The next documented action is delivering.
+05   Assignment history and documented status filters
+06   Earnings with illustrative EUR values and a seven-day chart
+07   Courier profile, verification status and vehicle summary
+
+Support
+08   Dashboard using orders and users
+09   Orders list, with no administrative mutations
+10   User list and role filter
+11   Ticket queue as a restricted preview
+12   Ticket conversation with sending disabled
+
+The screens show separate moments in the workflows. People, distances, orders,
+amounts and chart values are fictional. Store names and photos are from the
+existing Bazaarak storefront. Maps are illustrative and do not show a route.
+Currency and units require backend confirmation. Payouts, turn-by-turn routing,
+proof of delivery, push registration and dispatch intervention are excluded.
+Ticket reading and replying both require support-role authorization checks.
+The bell represents the existing in-app inbox. Sign-out means local sign-out.
+Support order and user fields are visual examples pending response verification.
+
+Design choices
+The light theme uses the current logo, store photographs, Lucide artwork and
+matching line icons, #1b1b1f text, #77758b metadata, #29292c primary buttons,
+#f3ede6 selected tab, 13-point gutters, and the 54-point floating navigation
+with a 20-point bottom inset. Persian type is rendered using the locally
+installed IRANYekanX FaNum for a consistent preview. The current mobile app
+uses system typography, so native glyphs and text widths may differ.
+The scooter and headset are original illustrations from the built-in image
+generator. All Persian text and interface elements were separately typeset.
+
+Illustration prompt
+Create a landscape product design asset sheet with TWO SEPARATE, ISOLATED, realistic miniature product renders, horizontally aligned end to end on a perfectly flat pure white background. Slot A in the left half, slot B in the right half. No overlap, keep a blank vertical gutter 12% of the width in the middle and a blank white margin all around. All of each object is fully visible. No titles, no type, no letters, no logos, no frames. Look like premium Apple studio product photography, rich material detail, softly diffused overhead light, tiny gray contact shadows. A: One stylish small modern Italian delivery motor scooter in glossy warm ivory with dark anthracite seat and black rubber wheels, THREE QUARTER FRONT VIEW FACING RIGHT. Very recognizable silhouette, round glass headlight and two thin little mirrors. Behind the seat, a charcoal black rear delivery crate with an open kraft paper grocery bag full of a few fresh leafy greens, one orange and a slim baguette. No rider. B: a separate dimensional premium customer-support single headset in warm white and black, with two black padded earcups, ivory arched headband and clearly visible black curved slim call-center boom microphone. Headset rests angled in a flattering 3/4 view with a gentle shadow, one small warm apricot accent on the hinge. Two standalone sophisticated physical objects. Each fully contained in its own half, no connections between them. Bright pure WHITE background, no environment, no platform.

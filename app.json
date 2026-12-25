@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "Bazaarak Staff",
+    "slug": "bazarak-staff-app",
+    "scheme": "bazaarakstaff",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/bazarak-app-icon.png",
+    "ios": {
+      "bundleIdentifier": "com.realmaziar.bazaarak.staff",
+      "buildNumber": "1",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "com.realmaziar.bazaarak.staff",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#ffffff",
+        "foregroundImage": "./assets/bazarak-adaptive-foreground.png",
+        "monochromeImage": "./assets/bazarak-adaptive-monochrome.png"
+      }
+    },
+    "web": { "output": "single", "favicon": "./assets/logo.png" },
+    "plugins": [
+      "expo-router",
+      ["expo-splash-screen", { "image": "./assets/logo.png", "imageWidth": 76, "backgroundColor": "#ffffff" }],
+      ["expo-localization", { "supportsRTL": false }],
+      "expo-secure-store",
+      "expo-image",
+      "expo-status-bar"
+    ],
+    "experiments": { "typedRoutes": true, "reactCompiler": true }
+  }
+}
