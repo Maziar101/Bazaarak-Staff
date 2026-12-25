@@ -1,3 +1,5 @@
+import { Profile, EditForm } from "@/courier/account/profile";
+import { Bell, Inbox } from "@/courier/account/inbox";
 import { CourierWorkspace, type Tab } from "@/courier/workspace";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -57,7 +59,13 @@ function Navigation({
       {items.map(([name, label]) => {
         const isAccount = name === "UserRound";
         const target =
-          name === "Radar" ? "offers" : name === "Package" ? "orders" : "home";
+          name === "Wallet"
+            ? "income"
+            : name === "Radar"
+              ? "offers"
+              : name === "Package"
+                ? "orders"
+                : "home";
         const available =
           isAccount ||
           name === "House" ||
@@ -186,10 +194,17 @@ function Account({ user }: { user: Staff }) {
 
 export function Workspace({ route }: { route: Role | "account" }) {
   const state = useSession();
-  const { tab: param } = useLocalSearchParams<{ tab?: string }>();
+  const router = useRouter();
+  const { tab: param, view } = useLocalSearchParams<{
+    tab?: string;
+    view?: string;
+  }>();
   const tab =
     route === "courier" &&
-    (param === "active" || param === "orders" || param === "offers")
+    (param === "income" ||
+      param === "active" ||
+      param === "orders" ||
+      param === "offers")
       ? param
       : "home";
   if (
@@ -198,17 +213,52 @@ export function Workspace({ route }: { route: Role | "account" }) {
   )
     return null;
   const { user } = state;
+  const courier = user.role === "courier";
+  const close = () => router.setParams({ view: "" });
+  const inbox = courier && view === "inbox";
+  const editor =
+    courier && route === "account" && (view === "profile" || view === "vehicle")
+      ? view
+      : null;
+  const main = !editor && !inbox;
   return (
-    <SafeAreaView style={styles.screen} edges={["top", "right", "left"]}>
+    <SafeAreaView
+      style={styles.screen}
+      edges={
+        main ? ["top", "right", "left"] : ["top", "right", "left", "bottom"]
+      }
+    >
       <View style={s.header}>
         <Brand small />
         <View style={s.separator} />
         <Label style={[s.meta, { fontWeight: "700" }]}>
           {roles[user.role]}
         </Label>
+        {courier && main && (
+          <>
+            <View style={{ flex: 1 }} />
+            <Bell open={() => router.setParams({ view: "inbox" })} />
+          </>
+        )}
       </View>
-      <ScrollView key={tab} contentContainerStyle={styles.page}>
-        {route === "account" ? (
+      <ScrollView
+        key={tab + (view || "")}
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.page}
+      >
+        {inbox ? (
+          <Inbox close={close} />
+        ) : route === "account" && courier ? (
+          editor ? (
+            <EditForm editor={editor} close={close} />
+          ) : (
+            <Profile
+              name={user.name}
+              edit={(view) => router.setParams({ view })}
+            />
+          )
+        ) : route === "account" ? (
           <Account user={user} />
         ) : route === "courier" ? (
           <CourierWorkspace name={user.name} tab={tab} />
@@ -216,7 +266,9 @@ export function Workspace({ route }: { route: Role | "account" }) {
           <Home user={user} />
         )}
       </ScrollView>
-      <Navigation tab={tab} role={user.role} account={route === "account"} />
+      {main && (
+        <Navigation tab={tab} role={user.role} account={route === "account"} />
+      )}
     </SafeAreaView>
   );
 }

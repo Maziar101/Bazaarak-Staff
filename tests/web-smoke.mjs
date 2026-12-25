@@ -35,6 +35,11 @@ let meCount = 0;
 const origin = "http://localhost:5174";
 const apiBase = "https://bazaarak.de/api/auth/";
 const reads = [];
+let testEditor = false;
+const interceptedEdits = [];
+let testInbox = false;
+const inboxWrites = [];
+const notificationId = "b6d2470d-a4a1-44b5-8862-c4e437080e44";
 let release;
 const waiting = new Promise((resolve) => {
   release = resolve;
@@ -52,7 +57,52 @@ await page.route("**/*", async (route) => {
     if (!file.startsWith(root + sep)) return route.abort();
     return route.fulfill({ path: file });
   }
-  if (req.url().startsWith("https://bazaarak.de/api/courier/")) {
+  if (
+    req.url().startsWith("https://bazaarak.de/api/courier/") ||
+    req.url().startsWith("https://bazaarak.de/api/user/notifications")
+  ) {
+    if (
+      testInbox &&
+      role === "courier" &&
+      url.pathname.startsWith("/api/user/notifications")
+    ) {
+      assert.equal(req.headers().authorization, "Bearer fixture-access");
+      if (req.method() === "GET") {
+        return route.fulfill({
+          headers: { "Access-Control-Allow-Origin": origin },
+          json: {
+            notifications: [
+              {
+                id: notificationId,
+                title: "پیام آزمایشی",
+                message: "آزمون محلی صندوق اعلان‌ها",
+                isRead: false,
+              },
+            ],
+          },
+        });
+      }
+      inboxWrites.push([req.method(), url.pathname, req.postData()]);
+      return route.abort("internetdisconnected");
+    }
+    if (
+      testEditor &&
+      role === "courier" &&
+      ["/api/courier/profile", "/api/courier/vehicle"].includes(url.pathname)
+    ) {
+      assert.equal(req.headers().authorization, "Bearer fixture-access");
+      if (req.method() === "PUT") {
+        interceptedEdits.push([url.pathname, req.postDataJSON()]);
+        return route.abort("internetdisconnected");
+      }
+      if (req.method() === "GET" && url.pathname === "/api/courier/profile") {
+        // Isolated form test with the existing synthetic sign-in name only.
+        return route.fulfill({
+          headers: { "Access-Control-Allow-Origin": origin },
+          json: { profile: { fullName: "امیر کریمی" } },
+        });
+      }
+    }
     if (
       role !== "courier" ||
       req.method() !== "GET" ||
@@ -175,7 +225,7 @@ try {
         reads.includes("/api/courier/dashboard") &&
           reads.includes("/api/courier/profile"),
       );
-      assert.ok(await tab("درآمد").isDisabled());
+      assert.ok(await tab("درآمد").isEnabled());
       release();
       await button("تلاش دوباره").waitFor();
       await shot("06-dashboard-unavailable");
@@ -220,6 +270,53 @@ try {
       });
       await page.getByText("مراحل ارسال").waitFor();
       await shot("09-active-unavailable");
+      await tab("درآمد").click();
+      await page.getByText("اطلاعات درآمد دریافت نشد").waitFor();
+      await shot("10-income");
+      await button("۳۰ روز اخیر").click();
+      await page.getByText("اطلاعات درآمد دریافت نشد").waitFor();
+      assert.ok(reads.includes("/api/courier/income?period=7d"));
+      assert.ok(reads.includes("/api/courier/income?period=30d"));
+      assert.equal(await page.getByText(/یورو|ریال|تومان|EUR|USD/).count(), 0);
+      assert.equal(
+        await page.getByRole("button", { name: "برداشت" }).count(),
+        0,
+      );
+      await button("اعلان‌ها").click();
+      await page.getByText("اعلان‌ها دریافت نشد").waitFor();
+      assert.ok(reads.includes("/api/user/notifications?page=1&pageSize=20"));
+      assert.ok(await button("خواندن همه").isDisabled());
+      await shot("11-inbox");
+      testInbox = true;
+      await button("تلاش دوباره").click();
+      await page.getByText("پیام آزمایشی").waitFor();
+      await shot("15-inbox-controls");
+      const action = async (name) => {
+        const attempted = page.waitForEvent(
+          "requestfailed",
+          (req) =>
+            req.url().includes("/api/user/notifications") &&
+            req.method() !== "GET",
+        );
+        await button(name).click();
+        await attempted;
+        await page.getByText(/تغییر اعلان تأیید نشد/).waitFor();
+      };
+      await action("علامت‌گذاری به‌عنوان خوانده‌شده");
+      await action("خواندن همه");
+      await button("حذف").click();
+      await button("انصراف").click();
+      assert.equal(inboxWrites.length, 2);
+      await button("حذف").click();
+      await action("تأیید حذف");
+      assert.deepEqual(inboxWrites, [
+        ["PUT", "/api/user/notifications/" + notificationId + "/read", null],
+        ["PUT", "/api/user/notifications/read-all", null],
+        ["DELETE", "/api/user/notifications/" + notificationId, null],
+      ]);
+      testInbox = false;
+      await button("بازگشت").click();
+      await page.getByText("درآمد من").waitFor();
       await page.setViewportSize({ width: 320, height: 640 });
       assert.ok(
         await page.evaluate(
@@ -238,7 +335,47 @@ try {
     );
     await page.getByRole("tab", { name: "حساب", exact: true }).click();
     await button("خروج از حساب").waitFor();
-    if (role === "courier") await shot("04-account");
+    if (role === "courier") {
+      await shot("04-account");
+      await button("ویرایش پروفایل").click();
+      assert.ok(await button("ذخیره تغییرات").isDisabled());
+      await button("بازگشت").click();
+      testEditor = true;
+      await button("دریافت دوباره پروفایل").click();
+      await button("دریافت دوباره پروفایل").waitFor({ state: "hidden" });
+      await shot("12-profile");
+      assert.equal(await page.getByText("نامشخص", { exact: true }).count(), 2);
+      await button("ویرایش پروفایل").click();
+      await page.getByTestId("fullName").waitFor();
+      assert.match(
+        await font(page.getByTestId("fullName")),
+        /IRANYekanX-Regular/,
+      );
+      await shot("13-edit-profile");
+      await page.getByTestId("avatarUrl").fill("javascript:alert()");
+      assert.ok(await button("ذخیره تغییرات").isDisabled());
+      await page.getByTestId("avatarUrl").fill("");
+      await page.getByTestId("city").fill("Test");
+      assert.doesNotMatch(await font(page.getByTestId("city")), /IRANYekanX/);
+      await button("ذخیره تغییرات").click();
+      await page.getByText(/ذخیره تغییرات تأیید نشد/).waitFor();
+      await button("بازگشت").click();
+      await button("ویرایش وسیله نقلیه").click();
+      await page.getByTestId("vehicleType").waitFor();
+      await shot("14-vehicle");
+      await page.getByTestId("vehicleColor").fill("آزمون");
+      await button("ذخیره تغییرات").click();
+      await page.getByText(/ذخیره تغییرات تأیید نشد/).waitFor();
+      assert.deepEqual(interceptedEdits, [
+        ["/api/courier/profile", { city: "Test" }],
+        ["/api/courier/vehicle", { vehicleColor: "آزمون" }],
+      ]);
+      testEditor = false;
+      await button("بازگشت").click();
+    } else {
+      assert.equal(await button("اعلان‌ها").count(), 0);
+      assert.equal(await button("ویرایش پروفایل").count(), 0);
+    }
     await page.getByRole("tab", { name: "خانه", exact: true }).click();
     await page.waitForURL(origin + "/" + role);
     await page.getByRole("tab", { name: "حساب", exact: true }).click();
@@ -271,7 +408,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Web checks passed for authentication, courier requests, retry, polling, offline pause, reconnect, history filters, unavailable delivery, navigation and narrow viewport",
+    "Web checks passed for authentication, courier requests, retry, polling, offline pause, reconnect, history filters, delivery, earnings periods, inbox controls, edit payloads, navigation and narrow viewport",
   );
 } catch (e) {
   console.error(

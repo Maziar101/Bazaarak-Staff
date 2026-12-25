@@ -9,7 +9,9 @@ import { ActionButton, digits, Notice, s, Summary } from "./shared";
 import { Delivery, History, Steps } from "./delivery";
 import { DeliveryMap } from "./map";
 
-export type Tab = "home" | "offers" | "orders" | "active";
+import { Earnings } from "./account/earnings";
+
+export type Tab = "income" | "home" | "offers" | "orders" | "active";
 
 function Dashboard({ name }: { name: string }) {
   const { online, profile, data, confirmed, canAct, busy, offers, act } =
@@ -250,12 +252,13 @@ function Tracking() {
 
 export function CourierWorkspace({ tab, name }: { tab: Tab; name: string }) {
   const router = useRouter();
-  const { mission, busy, warning, verified } = useCourier();
+  const { mission, busy, warning, verified, details } = useCourier();
   const open = (tab: Tab) => router.setParams({ tab });
+  if (tab === "income") return <Earnings />;
   if (tab === "orders") return <History open={() => open("active")} />;
   return (
     <>
-      {tab === "home" && <Dashboard name={name} />}
+      {tab === "home" && <Dashboard name={details?.fullName || name} />}
       {busy && <Label style={styles.subtitle}>در حال بررسی درخواست…</Label>}
       {!!warning && (
         <Label accessibilityRole="alert" style={styles.error}>
