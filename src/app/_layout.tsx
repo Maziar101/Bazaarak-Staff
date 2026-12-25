@@ -13,6 +13,8 @@ import {
 import { Brand, Label, Primary, styles } from "@/components/ui";
 import { messages } from "@/auth/messages";
 
+import { MotionProvider } from "@/components/navigation/motion-provider";
+import { WorkspaceNavigation } from "@/components/navigation/mobile-bottom-nav";
 import { CourierProvider } from "@/courier/runtime";
 
 function Routes() {
@@ -42,24 +44,29 @@ function Routes() {
   }
   const role = state.status === "active" ? state.user.role : null;
   const routes = (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        animation: "none",
-        title: "Bazaarak Staff",
-      }}
-    >
-      <Stack.Screen name="index" />
-      <Stack.Protected guard={role === "courier"}>
-        <Stack.Screen name="courier" />
-      </Stack.Protected>
-      <Stack.Protected guard={role === "support"}>
-        <Stack.Screen name="support" />
-      </Stack.Protected>
-      <Stack.Protected guard={role !== null}>
-        <Stack.Screen name="account" />
-      </Stack.Protected>
-    </Stack>
+    <View style={styles.screen}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          animation: "none",
+          title: "Bazaarak Staff",
+        }}
+      >
+        <Stack.Screen name="index" />
+        <Stack.Protected guard={role === "courier"}>
+          <Stack.Screen name="courier" />
+        </Stack.Protected>
+        <Stack.Protected guard={role === "support"}>
+          <Stack.Screen name="support" />
+        </Stack.Protected>
+        <Stack.Protected guard={role !== null}>
+          <Stack.Screen name="account" />
+        </Stack.Protected>
+      </Stack>
+      {state.status === "active" && (
+        <WorkspaceNavigation key={state.user.id} role={state.user.role} />
+      )}
+    </View>
   );
   return state.status === "active" && role === "courier" ? (
     <CourierProvider key={state.user.id} userId={state.user.id}>
@@ -80,7 +87,9 @@ export default function RootLayout() {
   return (
     <AppProviders>
       <StatusBar style="dark" />
-      <Routes />
+      <MotionProvider>
+        <Routes />
+      </MotionProvider>
     </AppProviders>
   );
 }

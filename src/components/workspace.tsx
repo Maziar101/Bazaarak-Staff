@@ -1,5 +1,5 @@
 import { useLanguage } from "@/i18n/provider";
-import type { Message } from "@/i18n/messages";
+import { WorkspacePage } from "./navigation/workspace-page";
 import { ScrollToTop } from "./paged-rows";
 import { useRef, type ComponentRef } from "react";
 import { Orders } from "@/support/orders";
@@ -8,104 +8,16 @@ import { Avatar } from "@/support/common";
 import { Tickets } from "@/support/tickets";
 import { Profile, EditForm } from "@/courier/account/profile";
 import { Bell, Inbox } from "@/courier/account/inbox";
-import { CourierWorkspace, type Tab } from "@/courier/workspace";
+import { CourierWorkspace } from "@/courier/workspace";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { type Role, type Staff } from "@/auth/auth-api";
 import { useSession, logout } from "@/providers/app-providers";
-import { layout, lightColors as colors } from "@/theme/tokens";
+import { lightColors as colors } from "@/theme/tokens";
 import { surfaceShadow } from "@/theme/surface-shadow";
 import { Brand, Label, Primary, styles } from "./ui";
-import { Icon, type IconName } from "./icon";
-
-type StaffTab = Tab | "users" | "tickets";
-const features: Record<Role, [IconName, Message, StaffTab][]> = {
-  courier: [
-    ["Radar", "offers", "offers"],
-    ["Package", "orders", "orders"],
-    ["Wallet", "earnings", "income"],
-  ],
-  support: [
-    ["Package", "orders", "orders"],
-    ["Users", "users", "users"],
-    ["MessageCircle", "tickets", "tickets"],
-  ],
-};
-
-function Navigation({
-  role,
-  account,
-  tab,
-}: {
-  role: Role;
-  account: boolean;
-  tab: StaffTab;
-}) {
-  const { copy } = useLanguage();
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const items: [IconName, Message, StaffTab][] = [
-    ["House", "home", "home"],
-    ...features[role],
-    ["UserRound", "account", "home"],
-  ];
-  return (
-    <View
-      style={[
-        s.nav,
-        {
-          marginBottom: Math.max(
-            layout.bottomNavigationInset,
-            insets.bottom + 8,
-          ),
-        },
-      ]}
-    >
-      {items.map(([name, key, target]) => {
-        const label = copy[key];
-        const isAccount = name === "UserRound";
-        const selected = account
-          ? isAccount
-          : !isAccount && target === (tab === "active" ? "orders" : tab);
-        return (
-          <Pressable
-            key={name}
-            accessibilityRole="tab"
-            accessibilityLabel={label}
-            accessibilityState={{ selected }}
-            disabled={selected && tab !== "active"}
-            onPress={() => {
-              if (isAccount) router.replace("/account");
-              else if (!account) router.setParams({ tab: target });
-              else {
-                const pathname = role === "courier" ? "/courier" : "/support";
-                router.replace(
-                  target === "home"
-                    ? pathname
-                    : { pathname, params: { tab: target } },
-                );
-              }
-            }}
-            style={[s.tab, selected && { flex: 1.35 }]}
-          >
-            <View style={[s.tabContent, selected && s.selected]}>
-              <Icon
-                name={name}
-                size={17}
-                color={selected ? colors.text : colors.tabBarInactive}
-              />
-              {selected && <Label style={s.tabLabel}>{label}</Label>}
-            </View>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
+import { Icon } from "./icon";
 
 function Account({ user }: { user: Staff }) {
   const { copy, align } = useLanguage();
@@ -199,50 +111,47 @@ export function Workspace({ route }: { route: Role | "account" }) {
           </>
         )}
       </View>
-      <ScrollToTop.Provider value={top}>
-        <ScrollView
-          ref={scroll}
-          key={(courier ? tab : supportTab) + (view || "")}
-          automaticallyAdjustKeyboardInsets
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.page}
-        >
-          {inbox ? (
-            <Inbox close={close} />
-          ) : route === "account" && courier ? (
-            editor ? (
-              <EditForm editor={editor} close={close} />
+      <WorkspacePage
+        key={JSON.stringify([route, courier ? tab : supportTab, view])}
+        list={main && route !== "account" && tab !== "active"}
+      >
+        <ScrollToTop.Provider value={top}>
+          <ScrollView
+            ref={scroll}
+            automaticallyAdjustKeyboardInsets
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.page}
+          >
+            {inbox ? (
+              <Inbox close={close} />
+            ) : route === "account" && courier ? (
+              editor ? (
+                <EditForm editor={editor} close={close} />
+              ) : (
+                <Profile
+                  name={user.name}
+                  edit={(view) => router.setParams({ view })}
+                />
+              )
+            ) : route === "account" ? (
+              <Account user={user} />
+            ) : route === "courier" ? (
+              <CourierWorkspace name={user.name} tab={tab} />
+            ) : supportTab === "users" ? (
+              <Users userId={user.id} top={top} />
+            ) : supportTab === "tickets" ? (
+              <Tickets />
             ) : (
-              <Profile
-                name={user.name}
-                edit={(view) => router.setParams({ view })}
+              <Orders
+                user={user}
+                home={supportTab === "home"}
+                open={(tab) => router.setParams({ tab })}
+                top={top}
               />
-            )
-          ) : route === "account" ? (
-            <Account user={user} />
-          ) : route === "courier" ? (
-            <CourierWorkspace name={user.name} tab={tab} />
-          ) : supportTab === "users" ? (
-            <Users userId={user.id} top={top} />
-          ) : supportTab === "tickets" ? (
-            <Tickets />
-          ) : (
-            <Orders
-              user={user}
-              home={supportTab === "home"}
-              open={(tab) => router.setParams({ tab })}
-              top={top}
-            />
-          )}
-        </ScrollView>
-      </ScrollToTop.Provider>
-      {main && (
-        <Navigation
-          tab={courier ? tab : supportTab}
-          role={user.role}
-          account={route === "account"}
-        />
-      )}
+            )}
+          </ScrollView>
+        </ScrollToTop.Provider>
+      </WorkspacePage>
     </SafeAreaView>
   );
 }
@@ -278,37 +187,4 @@ const s = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: "#f3ede6",
   },
-  nav: {
-    flexDirection: "row",
-    marginHorizontal: 5,
-    marginTop: 10,
-    paddingHorizontal: 7,
-    height: layout.bottomNavigationHeight,
-    backgroundColor: colors.bottomNavBackground,
-    borderWidth: 1,
-    borderColor: colors.bottomNavBorder,
-    borderRadius: 25,
-    ...surfaceShadow("0 2px 12px rgba(17,24,39,0.16)"),
-  },
-  tab: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    minHeight: layout.minTouchTarget,
-  },
-  tabContent: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    height: 40,
-  },
-  selected: {
-    paddingHorizontal: 12,
-    borderRadius: 24,
-    borderColor: "white",
-    borderWidth: 1,
-    backgroundColor: "#f3ede6",
-    ...surfaceShadow("0 2px 6px rgba(58,45,34,.22)"),
-  },
-  tabLabel: { fontSize: 11, lineHeight: 18, fontWeight: "600" },
 });
