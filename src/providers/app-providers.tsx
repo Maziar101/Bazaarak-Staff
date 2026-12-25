@@ -16,6 +16,7 @@ export function useSession() {
     session.snapshot,
   );
 }
+export const courierRequest = session.courierRequest;
 export const login = session.login;
 export const retry = session.restore;
 export const logout = session.logout;

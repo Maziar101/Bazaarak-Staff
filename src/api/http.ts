@@ -1,4 +1,4 @@
-import { buildApiUrl } from "../config/env.ts";
+import { buildApiUrl, type ApiQuery } from "../config/env.ts";
 
 export type Failure =
   | "network"
@@ -17,7 +17,13 @@ export class StaffError extends Error {
   }
 }
 
-type Request = { body: Record<string, string> } | { bearer: string };
+export type Operation = {
+  method?: "GET" | "POST" | "PUT";
+  body?: Record<string, string | number | boolean>;
+  query?: ApiQuery;
+  signal?: AbortSignal;
+};
+type Request = Operation & { bearer?: string };
 
 // Do not propagate response bodies or credentials into UI errors or logs.
 export async function request(
@@ -25,20 +31,22 @@ export async function request(
   options: Request,
 ): Promise<unknown> {
   const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (options.signal?.aborted) throw new StaffError("network");
+  options.signal?.addEventListener("abort", cancel);
   const timeout = setTimeout(() => controller.abort(), 15_000);
   try {
     const headers: Record<string, string> = { Accept: "application/json" };
-    if ("bearer" in options) headers.Authorization = "Bearer " + options.bearer;
-    else headers["Content-Type"] = "application/json";
-    const response = await fetch(buildApiUrl(path), {
+    if (options.bearer) headers.Authorization = "Bearer " + options.bearer;
+    if (options.body) headers["Content-Type"] = "application/json";
+    const response = await fetch(buildApiUrl(path, options.query), {
       headers,
       credentials: "omit",
       redirect: "error",
       cache: "no-store",
       signal: controller.signal,
-      ...("body" in options
-        ? { method: "POST", body: JSON.stringify(options.body) }
-        : { method: "GET" }),
+      method: options.method ?? (options.body ? "POST" : "GET"),
+      body: options.body ? JSON.stringify(options.body) : undefined,
     });
     if (response.status === 401) throw new StaffError("expired");
     if (response.status === 403) throw new StaffError("denied");
@@ -46,6 +54,7 @@ export async function request(
     if (response.status >= 500) throw new StaffError("network");
     if (!response.ok) throw new StaffError("rejected");
     const text = await response.text();
+    if (!text && options.method && options.method !== "GET") return null;
     try {
       return JSON.parse(text);
     } catch {
@@ -55,6 +64,7 @@ export async function request(
     if (error instanceof StaffError) throw error;
     throw new StaffError("network");
   } finally {
+    options.signal?.removeEventListener("abort", cancel);
     clearTimeout(timeout);
   }
 }

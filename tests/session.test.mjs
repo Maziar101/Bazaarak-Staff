@@ -248,3 +248,48 @@ test("an invalid expiry fails closed before persisting a token", async (t) => {
   assert.equal(session.snapshot().status, "guest");
   assert.equal(read(), null);
 });
+
+test("courier calls are restricted to the active courier and API scope", async (t) => {
+  for (const role of ["courier", "support"]) {
+    const { session, calls } = fixture(t, [tokens(role), { ...profile, role }]);
+    const read = () => session.courierRequest(profile.id, "courier/dashboard");
+    await assert.rejects(read(), /denied/);
+    await session.restore();
+    await session.login("test", "secret");
+    if (role === "support") await assert.rejects(read(), /denied/);
+    await assert.rejects(
+      session.courierRequest("other", "courier/profile"),
+      /denied/,
+    );
+    await assert.rejects(
+      session.courierRequest(profile.id, "admin/users"),
+      /denied/,
+    );
+    await session.logout();
+    await assert.rejects(read(), /denied/);
+    assert.equal(calls.length, 2);
+    t.mock.restoreAll();
+  }
+});
+test("courier writes are not replayed after authorization expires", async (t) => {
+  const { session, calls } = fixture(t, [
+    tokens(),
+    profile,
+    401,
+    401,
+    tokens("courier", { token: "rotated" }),
+    profile,
+  ]);
+  await session.restore();
+  await session.login("test", "secret");
+  await assert.rejects(
+    session.courierRequest(profile.id, "courier/presence", {
+      method: "PUT",
+      body: { online: false, onDuty: false },
+    }),
+    /expired/,
+  );
+  assert.equal(calls.filter((c) => c.method === "PUT").length, 1);
+  assert.equal(calls[2].headers.Authorization, "Bearer test-access");
+  assert.equal(calls.at(-1).headers.Authorization, "Bearer rotated");
+});

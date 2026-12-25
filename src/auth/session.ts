@@ -1,4 +1,9 @@
-import { StaffError, type Failure } from "../api/http.ts";
+import {
+  request,
+  StaffError,
+  type Failure,
+  type Operation,
+} from "../api/http.ts";
 import { apiConfig } from "../config/env.ts";
 import {
   authApi,
@@ -23,10 +28,12 @@ export function createSession(vault: Vault, api = authApi) {
   let state: Session = { status: "checking" };
   const listeners = new Set<() => void>();
   let version = 0;
+  let access: string | undefined;
   let pending: Promise<void> | undefined;
   let writes = Promise.resolve();
 
   function publish(next: Session) {
+    if (next.status !== "active") access = undefined;
     state = next;
     listeners.forEach((listener) => listener());
   }
@@ -108,6 +115,7 @@ export function createSession(vault: Vault, api = authApi) {
         Date.parse(tokens.refreshTokenExpiresAt),
       );
       if (expires <= Date.now()) throw new StaffError("expired");
+      access = tokens.token;
       publish({
         status: "active",
         user,
@@ -142,6 +150,47 @@ export function createSession(vault: Vault, api = authApi) {
   }
 
   return {
+    async courierRequest(
+      userId: string,
+      path: string,
+      options: Operation = {},
+    ) {
+      const authorized = () =>
+        state.status === "active" &&
+        state.user.id === userId &&
+        state.user.role === "courier" &&
+        state.expiresAt > Date.now();
+      if (!authorized() || !access || !path.startsWith("courier/"))
+        throw new StaffError("denied");
+      const bearer = access;
+      try {
+        const response = await request(path, { ...options, bearer });
+        if (!authorized()) throw new StaffError("denied");
+        return response;
+      } catch (error) {
+        // Reconfirm through /auth/me and the existing single-flight rotation.
+        // Never replay a delivery command after any failure.
+        if (
+          error instanceof StaffError &&
+          error.code === "expired" &&
+          authorized()
+        ) {
+          if (access === bearer) await run();
+          if (
+            authorized() &&
+            access &&
+            bearer !== access &&
+            !options.body &&
+            (!options.method || options.method === "GET")
+          ) {
+            const result = await request(path, { ...options, bearer: access });
+            if (!authorized()) throw new StaffError("denied");
+            return result;
+          }
+        }
+        throw error;
+      }
+    },
     snapshot: () => state,
     subscribe(listener: () => void) {
       listeners.add(listener);
