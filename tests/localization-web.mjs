@@ -1,3 +1,4 @@
+import { checkMotion } from "./navigation-web.mjs";
 import assert from "node:assert/strict";
 import { resolve, sep } from "node:path";
 
@@ -166,6 +167,7 @@ export async function checkLocalization(browser, root, origin, output) {
     await layout("en");
     await signIn();
     await text("Support desk");
+    await checkMotion(page, language);
     const left = async (name) => (await tab(name).boundingBox()).x;
     assert.ok((await left("Home")) < (await left("Account")));
     await shot("en-support");
