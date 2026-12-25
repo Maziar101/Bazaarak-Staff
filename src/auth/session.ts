@@ -149,17 +149,71 @@ export function createSession(vault: Vault, api = authApi) {
     return operation;
   }
 
+  async function authenticated(
+    role: Staff["role"],
+    userId: string,
+    path: string,
+    options: Operation,
+  ) {
+    const authorized = () =>
+      state.status === "active" &&
+      state.user.id === userId &&
+      state.user.role === role &&
+      state.expiresAt > Date.now();
+    if (!authorized() || !access) throw new StaffError("denied");
+    const bearer = access;
+    try {
+      const response = await request(path, { ...options, bearer });
+      if (!authorized()) throw new StaffError("denied");
+      return response;
+    } catch (error) {
+      // Reconfirm through /auth/me and the existing single-flight rotation.
+      // Never replay a delivery command after any failure.
+      if (
+        error instanceof StaffError &&
+        error.code === "expired" &&
+        authorized()
+      ) {
+        if (access === bearer) await run();
+        if (
+          authorized() &&
+          access &&
+          bearer !== access &&
+          !options.body &&
+          (!options.method || options.method === "GET")
+        ) {
+          const result = await request(path, { ...options, bearer: access });
+          if (!authorized()) throw new StaffError("denied");
+          return result;
+        }
+      }
+      throw error;
+    }
+  }
+
   return {
+    async supportRequest(
+      userId: string,
+      path: string,
+      options: Operation = {},
+    ) {
+      if (
+        (path !== "support/orders" && path !== "support/users") ||
+        options.body !== undefined ||
+        (options.method !== undefined && options.method !== "GET")
+      )
+        throw new StaffError("denied");
+      return authenticated("support", userId, path, {
+        method: "GET",
+        query: options.query,
+        signal: options.signal,
+      });
+    },
     async courierRequest(
       userId: string,
       path: string,
       options: Operation = {},
     ) {
-      const authorized = () =>
-        state.status === "active" &&
-        state.user.id === userId &&
-        state.user.role === "courier" &&
-        state.expiresAt > Date.now();
       const method = options.method ?? "GET";
       const inbox =
         !options.body &&
@@ -172,40 +226,9 @@ export function createSession(vault: Vault, api = authApi) {
             /^user\/notifications\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(
               path,
             )));
-      if (
-        !authorized() ||
-        !access ||
-        !(inbox || (path.startsWith("courier/") && method !== "DELETE"))
-      )
+      if (!inbox && (!path.startsWith("courier/") || method === "DELETE"))
         throw new StaffError("denied");
-      const bearer = access;
-      try {
-        const response = await request(path, { ...options, bearer });
-        if (!authorized()) throw new StaffError("denied");
-        return response;
-      } catch (error) {
-        // Reconfirm through /auth/me and the existing single-flight rotation.
-        // Never replay a delivery command after any failure.
-        if (
-          error instanceof StaffError &&
-          error.code === "expired" &&
-          authorized()
-        ) {
-          if (access === bearer) await run();
-          if (
-            authorized() &&
-            access &&
-            bearer !== access &&
-            !options.body &&
-            (!options.method || options.method === "GET")
-          ) {
-            const result = await request(path, { ...options, bearer: access });
-            if (!authorized()) throw new StaffError("denied");
-            return result;
-          }
-        }
-        throw error;
-      }
+      return authenticated("courier", userId, path, options);
     },
     snapshot: () => state,
     subscribe(listener: () => void) {

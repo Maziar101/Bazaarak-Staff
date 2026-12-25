@@ -322,3 +322,86 @@ test("the courier inbox grant excludes other user endpoints and support sessions
     t.mock.restoreAll();
   }
 });
+
+test("support grant accepts only the two support GETs for the active identity", async (t) => {
+  const role = "support";
+  const { session, calls } = fixture(t, [
+    tokens(role),
+    { ...profile, role },
+    [],
+    [],
+  ]);
+  const send = (path, options) =>
+    session.supportRequest(profile.id, path, options);
+  await assert.rejects(send("support/orders"), /denied/);
+  await session.restore();
+  await session.login("test", "secret");
+  for (const path of [
+    "admin/tickets",
+    "admin/users",
+    "support/orders/1",
+    "support/tickets",
+    "courier/profile",
+    "support/orders?role=admin",
+  ]) {
+    await assert.rejects(send(path), /denied/);
+  }
+  for (const opts of [
+    { method: "PUT" },
+    { method: "POST" },
+    { method: "DELETE" },
+    { body: { status: "test" } },
+  ]) {
+    await assert.rejects(send("support/orders", opts), /denied/);
+  }
+  await assert.rejects(
+    session.supportRequest("other", "support/users"),
+    /denied/,
+  );
+  assert.equal(calls.length, 2);
+  await send("support/orders");
+  await send("support/users", { query: { role: "vendor" } });
+  assert.equal(calls.length, 4);
+  assert.equal(
+    calls[3].url,
+    apiConfig.apiBaseUrl + "/support/users?role=vendor",
+  );
+  for (const call of calls.slice(2)) {
+    assert.equal(call.method, "GET");
+    assert.equal(call.headers.Authorization, "Bearer test-access");
+    assert.equal(call.body, undefined);
+  }
+  await session.logout();
+  await assert.rejects(send("support/users"), /denied/);
+});
+test("a courier cannot read support lists", async (t) => {
+  const { session, calls } = fixture(t, [tokens(), profile]);
+  await session.restore();
+  await session.login("test", "secret");
+  await assert.rejects(
+    session.supportRequest(profile.id, "support/orders"),
+    /denied/,
+  );
+  assert.equal(calls.length, 2);
+});
+test("support reads can revalidate and rotate once without widening the role", async (t) => {
+  const role = "support";
+  const me = { ...profile, role };
+  const { session, calls } = fixture(t, [
+    tokens(role),
+    me,
+    401,
+    401,
+    tokens(role, { token: "renewed" }),
+    me,
+    [],
+  ]);
+  await session.restore();
+  await session.login("test", "secret");
+  await session.supportRequest(profile.id, "support/orders");
+  assert.equal(calls.at(-1).headers.Authorization, "Bearer renewed");
+  assert.equal(
+    calls.filter((c) => c.url.endsWith("/support/orders")).length,
+    2,
+  );
+});
