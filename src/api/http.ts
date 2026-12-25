@@ -18,8 +18,8 @@ export class StaffError extends Error {
 }
 
 export type Operation = {
-  method?: "GET" | "POST" | "PUT";
-  body?: Record<string, string | number | boolean>;
+  method?: "GET" | "POST" | "PUT" | "DELETE";
+  body?: Record<string, string | number | boolean | null>;
   query?: ApiQuery;
   signal?: AbortSignal;
 };

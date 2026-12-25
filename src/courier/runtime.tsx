@@ -97,18 +97,22 @@ function useData(userId: string) {
     queryFn: ({ signal }) => api.profile(signal),
     refetchInterval: busy ? false : 60_000,
   });
+  const access = profile.data?.access;
   const data = dashboard.data;
   const online = data?.presence.online;
   const confirmed =
     ready && dashboard.isSuccess && dashboard.dataUpdatedAt >= since;
   const identified =
-    confirmed && profile.isSuccess && profile.dataUpdatedAt >= since;
+    confirmed &&
+    !!access &&
+    profile.isSuccess &&
+    profile.dataUpdatedAt >= since;
   const current = data?.currentMission;
   // Some mission summaries omit the store. Only supplement from the same
   // assigned leg, never from a display name or an unrelated history entry.
   const needStore = !!(
     identified &&
-    profile.data?.kind === "store" &&
+    access?.kind === "store" &&
     current &&
     !current.storeId
   );
@@ -124,14 +128,18 @@ function useData(userId: string) {
     (!needStore || (assignment.isSuccess && assignment.dataUpdatedAt >= since));
   const tracking = useTracking(confirmed && !!online && !busy, api.location);
   let mission: Leg | null = null;
-  let error = dashboard.error || profile.error || assignment.error;
-  if (verified && profile.data && current) {
+  let error =
+    dashboard.error ||
+    profile.error ||
+    assignment.error ||
+    (profile.isSuccess && !access ? new StaffError("invalid") : null);
+  if (verified && access && current) {
     const storeId =
       needStore && assignment.data?.id === current.id
         ? assignment.data.storeId
         : current.storeId;
     try {
-      mission = scopedMission(profile.data, { ...current, storeId });
+      mission = scopedMission(access, { ...current, storeId });
     } catch {
       error = new StaffError("denied");
     }
@@ -145,19 +153,13 @@ function useData(userId: string) {
   const nearby = useQuery({
     ...options,
     enabled: !!available,
-    queryKey: [
-      ...scope,
-      "nearby",
-      profile.data?.kind,
-      profile.data?.storeId,
-      !!available,
-    ],
+    queryKey: [...scope, "nearby", access?.kind, access?.storeId, !!available],
     queryFn: ({ signal }) => api.nearby(signal),
     refetchInterval: (q) => (busy ? false : q.state.error ? 45_000 : 15_000),
   });
   const offers =
     available && nearby.isSuccess && nearby.dataUpdatedAt >= since
-      ? nearby.data.filter((leg) => eligible(profile.data!, leg))
+      ? nearby.data.filter((leg) => eligible(access!, leg))
       : undefined;
   const refresh = async () => {
     if (!ready || lock.current) return;
@@ -224,7 +226,14 @@ function useData(userId: string) {
     offline: connected === false,
     confirmed,
     verified,
-    profile: profile.data,
+    profile: access,
+    details: profile.data?.info,
+    profileError:
+      profile.error ||
+      (profile.isSuccess && !profile.data?.info
+        ? new StaffError("invalid")
+        : null),
+    reloadProfile: profile.refetch,
     data,
     online,
     mission,

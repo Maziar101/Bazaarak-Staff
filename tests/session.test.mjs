@@ -293,3 +293,32 @@ test("courier writes are not replayed after authorization expires", async (t) =>
   assert.equal(calls[2].headers.Authorization, "Bearer test-access");
   assert.equal(calls.at(-1).headers.Authorization, "Bearer rotated");
 });
+
+test("the courier inbox grant excludes other user endpoints and support sessions", async (t) => {
+  for (const role of ["courier", "support"]) {
+    const { session, calls } = fixture(t, [tokens(role), { ...profile, role }]);
+    await session.restore();
+    await session.login("test", "secret");
+    for (const [path, method] of [
+      ["user/profile", "GET"],
+      ["user/notifications/settings", "GET"],
+      ["user/notifications", "DELETE"],
+      ["user/notifications/read-all", "DELETE"],
+      ["user/notifications", "POST"],
+      ["courier/profile", "DELETE"],
+    ]) {
+      await assert.rejects(
+        session.courierRequest(profile.id, path, { method }),
+        /denied/,
+      );
+    }
+    assert.equal(calls.length, 2);
+    await assert.rejects(
+      session.courierRequest(profile.id, "user/notifications"),
+      role === "courier" ? /network/ : /denied/,
+    );
+    assert.equal(calls.length, role === "courier" ? 3 : 2);
+    await session.logout();
+    t.mock.restoreAll();
+  }
+});

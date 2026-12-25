@@ -1,10 +1,10 @@
+import { accountApi, readProfile } from "./account/contracts.ts";
 import { StaffError, type Operation } from "../api/http.ts";
 import {
   assignedSchema,
   dashboardSchema,
   nearbySchema,
   historySchema,
-  profileSchema,
   messageSchema,
   parse,
   progressAllowed,
@@ -43,9 +43,10 @@ export function courierApi(send: Send) {
     parse(assignedSchema, await send("courier/my-legs", { signal })).legs[0] ??
     null;
   return {
+    ...accountApi(send),
     assignment,
     profile: async (signal: AbortSignal) =>
-      parse(profileSchema, await send("courier/profile", { signal })),
+      readProfile(await send("courier/profile", { signal })),
     dashboard: async (signal: AbortSignal) => {
       const data = parse(
         dashboardSchema,

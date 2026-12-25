@@ -160,7 +160,23 @@ export function createSession(vault: Vault, api = authApi) {
         state.user.id === userId &&
         state.user.role === "courier" &&
         state.expiresAt > Date.now();
-      if (!authorized() || !access || !path.startsWith("courier/"))
+      const method = options.method ?? "GET";
+      const inbox =
+        !options.body &&
+        ((method === "GET" && path === "user/notifications") ||
+          (method === "PUT" &&
+            /^user\/notifications\/(?:read-all|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/read)$/i.test(
+              path,
+            )) ||
+          (method === "DELETE" &&
+            /^user\/notifications\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(
+              path,
+            )));
+      if (
+        !authorized() ||
+        !access ||
+        !(inbox || (path.startsWith("courier/") && method !== "DELETE"))
+      )
         throw new StaffError("denied");
       const bearer = access;
       try {
