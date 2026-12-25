@@ -49,3 +49,6 @@ example
 *.ipa
 *.keystore
 credentials.json
+
+# Local staff signing material
+/.signing/
