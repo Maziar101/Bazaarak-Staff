@@ -1,10 +1,11 @@
+import type { Message } from "@/i18n/messages";
 import { type Failure } from "@/api/http";
-export const messages: Record<Failure, string> = {
-  denied: "ورود فقط برای پیک‌ها و پشتیبان‌های بازارک مجاز است.",
-  expired: "نشست شما پایان یافته است. دوباره وارد شوید.",
-  invalid: "امکان تأیید اطلاعات حساب وجود ندارد.",
-  storage: "دسترسی به حافظهٔ امن ممکن نیست. خروج را دوباره امتحان کنید.",
-  network: "ارتباط با بازارک برقرار نشد. دوباره تلاش کنید.",
-  limited: "تعداد درخواست‌ها زیاد است. کمی بعد دوباره تلاش کنید.",
-  rejected: "نام کاربری یا رمز عبور درست نیست.",
+export const messages: Record<Failure, Message> = {
+  denied: "staffOnly",
+  expired: "expired",
+  invalid: "invalidAccount",
+  storage: "storageError",
+  network: "connectionError",
+  limited: "tooManyRequests",
+  rejected: "wrongCredentials",
 };

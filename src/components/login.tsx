@@ -1,3 +1,5 @@
+import { useLanguage } from "@/i18n/provider";
+import type { Message } from "@/i18n/messages";
 import { persianStyle } from "@/theme/persian";
 import { useRef, useState, type ComponentRef } from "react";
 import {
@@ -19,6 +21,7 @@ import { authApi } from "@/auth/auth-api";
 import { StaffError } from "@/api/http";
 
 export default function Login() {
+  const { copy, direction, align } = useLanguage();
   const session = useSession();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
@@ -26,7 +29,7 @@ export default function Login() {
   const [recovery, setRecovery] = useState(false);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<Message | "">("");
   const passRef = useRef<ComponentRef<typeof TextInput>>(null);
   const busy = session.status === "signingIn" || sending;
   const error =
@@ -38,11 +41,7 @@ export default function Login() {
   async function submit() {
     if (busy) return;
     if (!identifier.trim() || (!password && !recovery)) {
-      setNotice(
-        recovery
-          ? "ایمیل خود را وارد کنید."
-          : "نام کاربری و رمز عبور را وارد کنید.",
-      );
+      setNotice(recovery ? "missingEmail" : "missingCredentials");
       return;
     }
     setNotice("");
@@ -55,7 +54,7 @@ export default function Login() {
         setNotice(
           e instanceof StaffError && e.code !== "rejected"
             ? messages[e.code]
-            : "ایمیل معتبری وارد کنید.",
+            : "invalidEmail",
         );
       } finally {
         setSending(false);
@@ -68,7 +67,7 @@ export default function Login() {
   }
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={[styles.screen, { direction }]}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -86,25 +85,20 @@ export default function Login() {
             </View>
             <View>
               <Label style={styles.title}>
-                {recovery ? "بازیابی رمز عبور" : "ورود به حساب همکاران"}
+                {recovery ? copy.resetPassword : copy.staffLogin}
               </Label>
               <Label style={styles.subtitle}>
-                {recovery
-                  ? "ایمیل حساب بازارک خود را وارد کنید."
-                  : "ویژهٔ پیک‌ها و تیم پشتیبانی بازارک"}
+                {recovery ? copy.resetHint : copy.staffHint}
               </Label>
             </View>
             <View style={styles.card}>
               {sent ? (
-                <Label accessibilityRole="alert">
-                  اگر حسابی با این ایمیل وجود داشته باشد، پیوند بازیابی برایتان
-                  ارسال می‌شود.
-                </Label>
+                <Label accessibilityRole="alert">{copy.resetSent}</Label>
               ) : (
                 <>
                   <View style={s.field}>
                     <Label style={s.fieldLabel}>
-                      {recovery ? "ایمیل" : "ایمیل یا نام کاربری"}
+                      {recovery ? copy.email : copy.identifier}
                     </Label>
                     <View style={s.input}>
                       <Icon
@@ -113,9 +107,15 @@ export default function Login() {
                       />
                       <TextInput
                         testID="identifier"
-                        accessibilityLabel="ایمیل یا نام کاربری"
-                        style={[s.edit, persianStyle(identifier || "فارسی")]}
-                        placeholder={recovery ? "ایمیل" : "ایمیل یا نام کاربری"}
+                        accessibilityLabel={
+                          recovery ? copy.email : copy.identifier
+                        }
+                        style={[
+                          s.edit,
+                          { textAlign: align, writingDirection: direction },
+                          persianStyle(identifier || copy.language),
+                        ]}
+                        placeholder={recovery ? copy.email : copy.identifier}
                         placeholderTextColor={colors.placeholder}
                         autoComplete={recovery ? "email" : "username"}
                         keyboardType={recovery ? "email-address" : "default"}
@@ -136,15 +136,19 @@ export default function Login() {
                   </View>
                   {!recovery && (
                     <View style={s.field}>
-                      <Label style={s.fieldLabel}>رمز عبور</Label>
+                      <Label style={s.fieldLabel}>{copy.password}</Label>
                       <View style={s.input}>
                         <Icon name="Lock" color={colors.placeholder} />
                         <TextInput
                           ref={passRef}
                           testID="password"
-                          accessibilityLabel="رمز عبور"
-                          style={[s.edit, persianStyle(password || "فارسی")]}
-                          placeholder="رمز عبور"
+                          accessibilityLabel={copy.password}
+                          style={[
+                            s.edit,
+                            { textAlign: align, writingDirection: direction },
+                            persianStyle(password || copy.language),
+                          ]}
+                          placeholder={copy.password}
                           placeholderTextColor={colors.placeholder}
                           autoComplete="current-password"
                           autoCorrect={false}
@@ -162,7 +166,7 @@ export default function Login() {
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel={
-                            revealed ? "پنهان کردن رمز" : "نمایش رمز"
+                            revealed ? copy.hidePassword : copy.showPassword
                           }
                           style={s.eye}
                           disabled={busy}
@@ -188,18 +192,16 @@ export default function Login() {
                         setNotice("");
                       }}
                     >
-                      <Label style={styles.link}>
-                        رمز عبور را فراموش کرده‌اید؟
-                      </Label>
+                      <Label style={styles.link}>{copy.forgotPassword}</Label>
                     </Pressable>
                   )}
                   {!!error && (
                     <Label accessibilityRole="alert" style={styles.error}>
-                      {error}
+                      {copy[error]}
                     </Label>
                   )}
                   <Primary
-                    label={recovery ? "ارسال پیوند بازیابی" : "ورود به حساب"}
+                    label={recovery ? copy.sendLink : copy.login}
                     busy={busy}
                     onPress={submit}
                   />
@@ -216,14 +218,14 @@ export default function Login() {
                   }}
                 >
                   <Label style={[styles.link, { textAlign: "center" }]}>
-                    بازگشت به ورود
+                    {copy.backToLogin}
                   </Label>
                 </Pressable>
               )}
             </View>
             <View style={s.language}>
               <Icon name="Globe" size={17} />
-              <Label style={s.fieldLabel}>فارسی</Label>
+              <Label style={s.fieldLabel}>{copy.language}</Label>
             </View>
           </View>
         </ScrollView>
@@ -248,7 +250,7 @@ const s = StyleSheet.create({
   edit: {
     flex: 1,
     minHeight: 46,
-    textAlign: "right",
+
     fontSize: 15,
     color: colors.text,
     padding: 0,

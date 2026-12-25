@@ -1,3 +1,4 @@
+import { useLanguage } from "@/i18n/provider";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { Label, styles } from "./ui";
@@ -5,7 +6,7 @@ import { Label, styles } from "./ui";
 // These endpoints do not document server-side pagination. Keep the existing
 // screen scroll container and bound the number of row views mounted in it.
 const limit = 20;
-const numbers = new Intl.NumberFormat("fa-IR");
+
 export const ScrollToTop = createContext<() => void>(() => {});
 export function PagedRows<T>({
   rows,
@@ -14,6 +15,7 @@ export function PagedRows<T>({
   rows: T[];
   children: (items: T[]) => ReactNode;
 }) {
+  const { copy, digits } = useLanguage();
   const top = useContext(ScrollToTop);
   const [requested, setPage] = useState(0);
   if (rows.length <= limit) return children(rows);
@@ -41,13 +43,10 @@ export function PagedRows<T>({
           onPress={() => move(current - 1)}
           style={!current && { opacity: 0.36 }}
         >
-          <Label style={styles.link}>قبلی</Label>
+          <Label style={styles.link}>{copy.previous}</Label>
         </Pressable>
         <Label style={styles.subtitle}>
-          {"صفحه " +
-            numbers.format(current + 1) +
-            " از " +
-            numbers.format(last + 1)}
+          {copy.page + digits(current + 1) + copy.of + digits(last + 1)}
         </Label>
         <Pressable
           hitSlop={10}
@@ -56,7 +55,7 @@ export function PagedRows<T>({
           onPress={() => move(current + 1)}
           style={current === last && { opacity: 0.36 }}
         >
-          <Label style={styles.link}>بعدی</Label>
+          <Label style={styles.link}>{copy.next}</Label>
         </Pressable>
       </View>
     </>

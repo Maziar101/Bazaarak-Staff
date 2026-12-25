@@ -1,3 +1,4 @@
+import { useLanguage } from "@/i18n/provider";
 import { persianStyle } from "@/theme/persian";
 import {
   ActivityIndicator,
@@ -15,7 +16,12 @@ import { surfaceShadow } from "@/theme/surface-shadow";
 import { Icon } from "./icon";
 
 export function Label({ style, children, ...rest }: TextProps) {
-  const base = [styles.text, style];
+  const { direction, align } = useLanguage();
+  const base = [
+    styles.text,
+    { textAlign: align, writingDirection: direction },
+    style,
+  ];
   const weight = StyleSheet.flatten(style)?.fontWeight;
   const value =
     Array.isArray(children) && children.every((v) => typeof v === "string")
@@ -127,12 +133,11 @@ export function Primary({
 }
 
 export const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background, direction: "rtl" },
+  screen: { flex: 1, backgroundColor: colors.background },
   text: {
     ...typography.body,
     color: colors.text,
-    textAlign: "right",
-    writingDirection: "rtl",
+
     lineHeight: 23,
   },
   brand: {

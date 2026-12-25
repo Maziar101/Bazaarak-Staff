@@ -1,3 +1,4 @@
+import { useLanguage } from "@/i18n/provider";
 import { useState } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
@@ -16,14 +17,15 @@ export function DeliveryMap({
   legs: Leg[];
   active?: boolean;
 }) {
+  const { copy } = useLanguage();
   const { tracking, ready } = useCourier();
   const pins: Pin[] = [];
   for (const leg of legs) {
     const point = leg.pickup ?? (!active ? leg.offerPoint : undefined);
-    if (point) pins.push({ ...point, label: leg.storeName || "فروشگاه" });
+    if (point) pins.push({ ...point, label: leg.storeName || copy.store });
   }
   if (tracking.fix)
-    pins.push({ ...tracking.fix, label: "موقعیت من", self: true });
+    pins.push({ ...tracking.fix, label: copy.myLocation, self: true });
   const [width, measure] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const height = active ? 218 : 158;
@@ -42,9 +44,7 @@ export function DeliveryMap({
       : null;
   if (!ready || !pins.length)
     return active ? (
-      <Label style={styles.subtitle}>
-        موقعیت برای نمایش روی نقشه در دسترس نیست.
-      </Label>
+      <Label style={styles.subtitle}>{copy.noLocation}</Label>
     ) : null;
   const failed = config.isError || (!config.isPending && width > 0 && !layout);
   return (
@@ -88,10 +88,10 @@ export function DeliveryMap({
             void config.refetch();
           }}
         >
-          <Label style={styles.link}>دریافت دوباره نقشه</Label>
+          <Label style={styles.link}>{copy.reloadMap}</Label>
         </Pressable>
       ) : (
-        <Label style={styles.subtitle}>در حال دریافت نقشه…</Label>
+        <Label style={styles.subtitle}>{copy.loadingMap}</Label>
       )}
     </View>
   );

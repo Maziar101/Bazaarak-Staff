@@ -1,3 +1,4 @@
+import { useLanguage } from "@/i18n/provider";
 import { PagedRows } from "@/components/paged-rows";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -6,17 +7,11 @@ import { Icon } from "@/components/icon";
 import { Label, styles } from "@/components/ui";
 import { lightColors as colors } from "@/theme/colors";
 import { useAccount, failure } from "../runtime";
-import { digits, Notice, s } from "../shared";
+import { Notice, s } from "../shared";
 import type { Income, Period } from "./contracts";
 
-function amount(
-  value: number | string | null | undefined,
-  currency?: string | null,
-) {
-  if (value == null) return "—";
-  return "\u2066" + digits(value) + "\u2069" + (currency ? " " + currency : "");
-}
 function Chart({ income }: { income: Income }) {
+  const { amount, date } = useLanguage();
   const rows = income.daily;
   if (!rows?.length) return null;
   const units = new Set(
@@ -57,7 +52,7 @@ function Chart({ income }: { income: Income }) {
             </View>
           )}
           <Label style={local.caption}>
-            {digits(d.label || d.day || d.date?.split("T")[0])}
+            {date(d.date || d.label || d.day, true)}
           </Label>
         </View>
       ))}
@@ -65,12 +60,11 @@ function Chart({ income }: { income: Income }) {
   );
 }
 function Transactions({ data }: { data: Income }) {
+  const { copy, amount, date } = useLanguage();
   if (!data.transactions)
-    return <Notice icon="CreditCard" title="جزئیات تراکنش‌ها در دسترس نیست" />;
+    return <Notice icon="CreditCard" title={copy.unavailableTransactions} />;
   if (!data.transactions.length)
-    return (
-      <Notice icon="CreditCard" title="تراکنشی در این بازه ثبت نشده است" />
-    );
+    return <Notice icon="CreditCard" title={copy.noTransactions} />;
   return (
     <PagedRows rows={data.transactions}>
       {(rows) => (
@@ -88,14 +82,14 @@ function Transactions({ data }: { data: Income }) {
                   {transaction.title ||
                     transaction.typeLabel ||
                     transaction.type ||
-                    "تراکنش"}
+                    copy.transaction}
                 </Label>
                 {!!transaction.description && (
                   <Label style={s.small}>{transaction.description}</Label>
                 )}
                 {!!(transaction.createdAt || transaction.date) && (
                   <Label style={s.small}>
-                    {digits(transaction.createdAt || transaction.date)}
+                    {date(transaction.createdAt || transaction.date)}
                   </Label>
                 )}
               </View>
@@ -115,6 +109,7 @@ function Transactions({ data }: { data: Income }) {
   );
 }
 export function Earnings() {
+  const { copy, digits, amount } = useLanguage();
   const [period, choose] = useState<Period>("7d");
   const { api, ready, offline, scope } = useAccount();
   const query = useQuery({
@@ -129,10 +124,10 @@ export function Earnings() {
   return (
     <>
       <View style={s.row}>
-        <Label style={[s.title, s.flex]}>درآمد من</Label>
+        <Label style={[s.title, s.flex]}>{copy.myEarnings}</Label>
         <View accessibilityState={{ disabled: true }} style={local.disabled}>
           <Icon name="Lock" color={colors.muted} size={14} />
-          <Label style={s.small}>برداشت</Label>
+          <Label style={s.small}>{copy.withdraw}</Label>
         </View>
       </View>
       <View style={local.filter}>
@@ -145,7 +140,7 @@ export function Earnings() {
             style={[local.pill, period === p && local.selected]}
           >
             <Label style={period === p ? s.strong : s.small}>
-              {p === "7d" ? "۷ روز اخیر" : "۳۰ روز اخیر"}
+              {p === "7d" ? copy.sevenDays : copy.thirtyDays}
             </Label>
           </Pressable>
         ))}
@@ -154,55 +149,56 @@ export function Earnings() {
         <View style={s.row}>
           <View style={s.flex}>
             <Label style={s.small}>
-              {period === "7d" ? "درآمد ۷ روز اخیر" : "درآمد ۳۰ روز اخیر"}
+              {period === "7d" ? copy.weekEarnings : copy.monthEarnings}
             </Label>
             <Label style={s.title}>{amount(data?.total, currency)}</Label>
           </View>
           <View style={{ maxWidth: "46%" }}>
-            <Label style={s.small}>درآمد امروز</Label>
+            <Label style={s.small}>{copy.todayEarnings}</Label>
             <Label style={s.section}>{amount(data?.today, currency)}</Label>
           </View>
         </View>
         {data && <Chart income={data} />}
         {data && !data.responseCurrency && (
-          <Label style={s.small}>
-            واحد مبالغ بدون برچسب در پاسخ بازارک مشخص نشده است.
-          </Label>
+          <Label style={s.small}>{copy.missingCurrency}</Label>
         )}
         {(data?.completed != null || data?.average != null) && (
           <View style={[s.row, local.border, { paddingTop: 12 }]}>
             <Label style={[s.small, s.flex]}>
               {data.completed != null
-                ? digits(data.completed) + " سفارش تکمیل‌شده"
+                ? digits(data.completed) +
+                  (data.completed === 1
+                    ? copy.singleCompleted
+                    : copy.completedOrders)
                 : ""}
             </Label>
             {data.average != null && (
               <Label style={s.strong}>
-                {"میانگین هر سفارش " + amount(data.average, currency)}
+                {copy.average + amount(data.average, currency)}
               </Label>
             )}
           </View>
         )}
         <View style={[s.row, local.border, { paddingTop: 12 }]}>
           <Icon name="Wallet" />
-          <Label style={[s.small, s.flex]}>موجودی کیف پول</Label>
+          <Label style={[s.small, s.flex]}>{copy.balance}</Label>
           <Label style={s.strong}>
             {amount(data?.balance, data?.walletCurrency)}
           </Label>
         </View>
       </View>
-      <Label style={s.section}>تراکنش‌های اخیر</Label>
+      <Label style={s.section}>{copy.recentTransactions}</Label>
       {offline ? (
-        <Notice icon="Globe" title="اتصال اینترنت قطع است" />
+        <Notice icon="Globe" title={copy.disconnected} />
       ) : query.isError ? (
         <Notice
           icon="Wallet"
-          title="اطلاعات درآمد دریافت نشد"
-          hint={failure(query.error)}
+          title={copy.incomeError}
+          hint={copy[failure(query.error)]}
           retry={() => void query.refetch()}
         />
       ) : !data ? (
-        <Notice loading title="در حال دریافت درآمد…" />
+        <Notice loading title={copy.loadingIncome} />
       ) : (
         <Transactions key={period} data={data} />
       )}

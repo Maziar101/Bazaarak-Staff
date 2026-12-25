@@ -1,9 +1,10 @@
+import { useLanguage } from "@/i18n/provider";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StaffError } from "@/api/http";
 import { Icon } from "@/components/icon";
 import { Label, styles } from "@/components/ui";
-import { digits, Notice, s } from "@/courier/shared";
+import { Notice, s } from "@/courier/shared";
 import { lightColors as colors } from "@/theme/colors";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { Page } from "./model";
@@ -134,25 +135,22 @@ export function Records<T>({
   empty: string;
   children: (records: T[]) => React.ReactNode;
 }) {
+  const { copy } = useLanguage();
   if (offline)
     return (
-      <Notice
-        icon="Globe"
-        title="اتصال اینترنت قطع است"
-        hint="پس از اتصال، اطلاعات دوباره دریافت می‌شود."
-      />
+      <Notice icon="Globe" title={copy.disconnected} hint={copy.refreshData} />
     );
   if (query.isError) {
     const code =
       query.error instanceof StaffError ? query.error.code : "network";
     const message =
       code === "denied"
-        ? "اجازه مشاهده این بخش تأیید نشد."
+        ? copy.supportDenied
         : code === "limited"
-          ? "درخواست‌ها زیاد است. کمی صبر کنید."
+          ? copy.supportLimited
           : code === "invalid"
-            ? "ساختار اطلاعات دریافتی قابل تأیید نیست."
-            : "دریافت اطلاعات از بازارک ممکن نشد.";
+            ? copy.invalidResponse
+            : copy.loadError;
     return (
       <Notice
         title={message}
@@ -165,7 +163,7 @@ export function Records<T>({
       />
     );
   }
-  if (!query.data) return <Notice loading title="در حال دریافت اطلاعات…" />;
+  if (!query.data) return <Notice loading title={copy.loading} />;
   return !query.data.rows.length ? (
     <Notice icon="CircleHelp" title={empty} />
   ) : (
@@ -182,6 +180,7 @@ export function Pager({
   move: (page: number) => void;
   more: boolean;
 }) {
+  const { copy, digits } = useLanguage();
   return (
     <View style={[s.row, { justifyContent: "space-between" }]}>
       <Pressable
@@ -191,16 +190,16 @@ export function Pager({
         style={[s.row, u.touch, page === 1 && u.disabled]}
       >
         <Icon name="ArrowRight" size={15} />
-        <Label style={s.strong}>قبلی</Label>
+        <Label style={s.strong}>{copy.previous}</Label>
       </Pressable>
-      <Label style={s.small}>{"صفحه " + digits(page)}</Label>
+      <Label style={s.small}>{copy.page + digits(page)}</Label>
       <Pressable
         onPress={() => move(page + 1)}
         accessibilityRole="button"
         disabled={!more}
         style={[s.row, u.touch, !more && u.disabled]}
       >
-        <Label style={s.strong}>بعدی</Label>
+        <Label style={s.strong}>{copy.next}</Label>
         <Icon name="ArrowLeft" size={15} />
       </Pressable>
     </View>
@@ -220,6 +219,7 @@ export function Detail({
   footer?: React.ReactNode;
   tag?: React.ReactNode;
 }) {
+  const { copy, direction } = useLanguage();
   return (
     <Modal
       visible
@@ -227,10 +227,10 @@ export function Detail({
       presentationStyle="fullScreen"
       onRequestClose={close}
     >
-      <SafeAreaView style={styles.screen}>
+      <SafeAreaView style={[styles.screen, { direction }]}>
         <View style={[s.row, u.header]}>
           <Pressable
-            accessibilityLabel="بازگشت"
+            accessibilityLabel={copy.back}
             accessibilityRole="button"
             onPress={close}
             style={u.back}

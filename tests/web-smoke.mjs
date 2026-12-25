@@ -1,3 +1,4 @@
+import { checkLocalization } from "./localization-web.mjs";
 // Test the production web export in Chrome. All requests are intercepted locally.
 import { checkLifecycle } from "./lifecycle-web.mjs";
 import { interceptSupport, checkSupport } from "./support-web.mjs";
@@ -413,6 +414,7 @@ try {
     ),
   );
   await checkLifecycle(page, origin, submit, button, errors);
+  await checkLocalization(browser, root, origin, output);
   assert.deepEqual(errors, []);
   console.log(
     "Web checks passed for authentication, courier requests, retry, polling, offline pause, reconnect, history filters, delivery, earnings periods, inbox controls, edit payloads, support orders, role filters, ticket locks, navigation, narrow viewport, GPS teardown, bounded lists, background pause and logout",

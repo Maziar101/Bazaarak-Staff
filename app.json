@@ -22,12 +22,16 @@
       }
     },
     "web": { "output": "single", "favicon": "./assets/logo.png" },
+    "locales": {
+      "en": { "ios": { "NSLocationWhenInUseUsageDescription": "While you are online, Bazaarak uses your location to find nearby offers and track deliveries." } },
+      "fa": { "ios": { "NSLocationWhenInUseUsageDescription": "برای دریافت پیشنهادهای نزدیک و پیگیری ارسال، هنگام آنلاین بودن موقعیت شما ثبت می‌شود." } }
+    },
     "plugins": [
       "expo-router",
       ["expo-splash-screen", { "image": "./assets/logo.png", "imageWidth": 76, "backgroundColor": "#ffffff" }],
-      ["expo-localization", { "supportsRTL": false }],
+      ["expo-localization", { "supportsRTL": false, "supportedLocales": ["en", "fa"] }],
       ["expo-location", {
-        "locationWhenInUsePermission": "برای دریافت پیشنهادهای نزدیک و پیگیری ارسال، هنگام آنلاین بودن موقعیت شما ثبت می‌شود.",
+        "locationWhenInUsePermission": "While you are online, Bazaarak uses your location to find nearby offers and track deliveries.",
         "locationAlwaysAndWhenInUsePermission": false,
         "locationAlwaysPermission": false,
         "isAndroidBackgroundLocationEnabled": false,

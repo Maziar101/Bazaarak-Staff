@@ -1,3 +1,4 @@
+import { useLanguage } from "@/i18n/provider";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import {
@@ -10,7 +11,7 @@ import { Icon } from "@/components/icon";
 import { Label, styles } from "@/components/ui";
 import { lightColors as colors } from "@/theme/colors";
 import { useAccount, failure } from "../runtime";
-import { digits, Notice, s } from "../shared";
+import { Notice, s } from "../shared";
 import { pageSize, type Decision } from "./contracts";
 
 function usePage(page: number, poll = false) {
@@ -25,6 +26,7 @@ function usePage(page: number, poll = false) {
   });
 }
 export function Bell({ open }: { open: () => void }) {
+  const { copy } = useLanguage();
   const query = usePage(1, true);
   const unread =
     query.isSuccess &&
@@ -34,7 +36,7 @@ export function Bell({ open }: { open: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="اعلان‌ها"
+      accessibilityLabel={copy.notifications}
       hitSlop={5}
       onPress={open}
       style={local.bell}
@@ -70,6 +72,7 @@ function Link({
   );
 }
 export function Inbox({ close }: { close: () => void }) {
+  const { copy, digits, date } = useLanguage();
   const { scope, ready, api, offline } = useAccount();
   const client = useQueryClient();
   const [page, setPage] = useState(1);
@@ -107,27 +110,27 @@ export function Inbox({ close }: { close: () => void }) {
     <>
       <View style={s.row}>
         <Pressable
-          accessibilityLabel="بازگشت"
+          accessibilityLabel={copy.back}
           accessibilityRole="button"
           onPress={close}
           style={local.action}
         >
           <Icon name="ArrowRight" />
         </Pressable>
-        <Label style={[s.title, s.flex]}>اعلان‌ها</Label>
+        <Label style={[s.title, s.flex]}>{copy.notifications}</Label>
         {data?.unreadCount != null && (
           <Label style={[s.badge, local.badge]}>
-            {digits(data.unreadCount) + " خوانده‌نشده"}
+            {digits(data.unreadCount) + copy.unread}
           </Label>
         )}
       </View>
       <View style={s.row}>
         <View style={[s.row, s.flex]} accessibilityState={{ disabled: true }}>
           <Icon name="Lock" size={14} color={colors.muted} />
-          <Label style={s.small}>اعلان فشاری غیرفعال</Label>
+          <Label style={s.small}>{copy.pushDisabled}</Label>
         </View>
         <Link
-          text="خواندن همه"
+          text={copy.readAll}
           disabled={
             blocked ||
             !(
@@ -140,22 +143,22 @@ export function Inbox({ close }: { close: () => void }) {
       </View>
       {operation.isError && (
         <Label accessibilityRole="alert" style={styles.error}>
-          تغییر اعلان تأیید نشد. وضعیت را دوباره بررسی کنید.
+          {copy.notificationError}
         </Label>
       )}
       {offline ? (
-        <Notice icon="Globe" title="اتصال اینترنت قطع است" />
+        <Notice icon="Globe" title={copy.disconnected} />
       ) : query.isError ? (
         <Notice
           icon="Bell"
-          title="اعلان‌ها دریافت نشد"
-          hint={failure(query.error)}
+          title={copy.inboxError}
+          hint={copy[failure(query.error)]}
           retry={() => void query.refetch()}
         />
       ) : !data ? (
-        <Notice loading title="در حال دریافت اعلان‌ها…" />
+        <Notice loading title={copy.loadingInbox} />
       ) : !data.notifications.length ? (
-        <Notice icon="Bell" title="اعلانی در این صفحه نیست" />
+        <Notice icon="Bell" title={copy.emptyInbox} />
       ) : (
         data.notifications.map((n) => (
           <View key={n.id} style={[styles.card, { gap: 6, paddingBottom: 6 }]}>
@@ -165,19 +168,22 @@ export function Inbox({ close }: { close: () => void }) {
                 {n.isRead === false && <View style={local.dot} />}
               </View>
               <Label style={[s.flex, s.strong]}>
-                {n.title || "اعلان بازارک"}
+                {n.title || copy.notification}
               </Label>
             </View>
             {!!(n.message || n.body) && <Label>{n.message || n.body}</Label>}
             {!!n.createdAt && (
-              <Label style={s.small}>{digits(n.createdAt)}</Label>
+              <Label style={s.small}>{date(n.createdAt)}</Label>
             )}
             {confirm === n.id ? (
               <View style={s.row}>
-                <Label style={[s.flex, s.small]}>اعلان حذف شود؟</Label>
-                <Link text="انصراف" onPress={() => setConfirm(undefined)} />
+                <Label style={[s.flex, s.small]}>{copy.deletePrompt}</Label>
                 <Link
-                  text="تأیید حذف"
+                  text={copy.cancel}
+                  onPress={() => setConfirm(undefined)}
+                />
+                <Link
+                  text={copy.confirmDelete}
                   danger
                   disabled={blocked}
                   onPress={() => decide({ kind: "delete", id: n.id })}
@@ -187,15 +193,15 @@ export function Inbox({ close }: { close: () => void }) {
               <View style={[s.row, { justifyContent: "space-between" }]}>
                 {n.isRead === false ? (
                   <Link
-                    text="علامت‌گذاری به‌عنوان خوانده‌شده"
+                    text={copy.markRead}
                     disabled={blocked}
                     onPress={() => decide({ kind: "read", id: n.id })}
                   />
                 ) : (
-                  <Label style={s.small}>{n.isRead ? "خوانده‌شده" : ""}</Label>
+                  <Label style={s.small}>{n.isRead ? copy.read : ""}</Label>
                 )}
                 <Link
-                  text="حذف"
+                  text={copy.remove}
                   danger
                   disabled={blocked}
                   onPress={() => setConfirm(n.id)}
@@ -208,13 +214,13 @@ export function Inbox({ close }: { close: () => void }) {
       {(page > 1 || more) && (
         <View style={[s.row, { justifyContent: "space-between" }]}>
           <Link
-            text="قبلی"
+            text={copy.previous}
             disabled={busy || page === 1}
             onPress={() => move(page - 1)}
           />
-          <Label style={s.small}>{"صفحه " + digits(page)}</Label>
+          <Label style={s.small}>{copy.page + digits(page)}</Label>
           <Link
-            text="بعدی"
+            text={copy.next}
             disabled={blocked || !more}
             onPress={() => move(page + 1)}
           />

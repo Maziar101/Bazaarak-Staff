@@ -1,3 +1,4 @@
+import { useLanguage } from "@/i18n/provider";
 import { PagedRows } from "@/components/paged-rows";
 import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, Switch, View } from "react-native";
@@ -6,7 +7,7 @@ import { Icon } from "@/components/icon";
 import { lightColors as colors } from "@/theme/colors";
 import { type Leg } from "./model";
 import { useCourier, failure } from "./runtime";
-import { ActionButton, digits, Notice, s, Summary } from "./shared";
+import { ActionButton, Notice, s, Summary } from "./shared";
 import { Delivery, History, Steps } from "./delivery";
 import { DeliveryMap } from "./map";
 
@@ -15,28 +16,31 @@ import { Earnings } from "./account/earnings";
 export type Tab = "income" | "home" | "offers" | "orders" | "active";
 
 function Dashboard({ name }: { name: string }) {
+  const { copy, digits } = useLanguage();
   const { online, profile, data, confirmed, canAct, busy, offers, act } =
     useCourier();
   const store = profile?.kind === "store";
   const metrics = [
-    ["تحویل امروز", data?.today?.success],
-    ["در حال ارسال", data?.today?.inProgress],
-    [store ? "پیشنهاد فروشگاه" : "پیشنهاد نزدیک", offers?.length],
+    [copy.todayDeliveries, data?.today?.success],
+    [copy.delivering, data?.today?.inProgress],
+    [store ? copy.storeOffer : copy.nearbyOffer, offers?.length],
   ] as const;
   return (
     <>
       <Hero>
         <View style={[s.flex, local.greeting]}>
           <Label style={s.small} numberOfLines={1}>
-            {store ? "پیک " + (profile.storeName || "فروشگاه") : "پیک بازارک"}
+            {store
+              ? copy.storeCourier + (profile.storeName || copy.store)
+              : copy.platformCourier}
           </Label>
           <Label style={s.title} numberOfLines={2}>
-            {name ? "سلام، " + name.split(/\s+/)[0] : "خوش آمدید"}
+            {name ? copy.hello + name.split(/\s+/)[0] : copy.welcome}
           </Label>
           <View style={s.row}>
             {confirmed ? (
               <Switch
-                accessibilityLabel="وضعیت فعالیت"
+                accessibilityLabel={copy.availability}
                 value={online}
                 disabled={busy || (!online && !canAct)}
                 trackColor={{ true: colors.success, false: colors.divider }}
@@ -47,19 +51,23 @@ function Dashboard({ name }: { name: string }) {
               />
             ) : null}
             <Label style={s.strong}>
-              {!confirmed ? "وضعیت نامشخص" : online ? "آنلاین" : "آفلاین"}
+              {!confirmed
+                ? copy.unknownStatus
+                : online
+                  ? copy.online
+                  : copy.offline}
             </Label>
           </View>
           <Label style={s.small}>
             {!confirmed
-              ? "در انتظار اتصال"
+              ? copy.waiting
               : !online
-                ? "دریافت سفارش متوقف است"
+                ? copy.paused
                 : data?.currentMission
-                  ? "ارسال فعال"
+                  ? copy.activeDelivery
                   : data?.presence.onDuty === false
-                    ? "خارج از شیفت"
-                    : "آماده دریافت سفارش"}
+                    ? copy.offDuty
+                    : copy.ready}
           </Label>
         </View>
         <Artwork type="courier" />
@@ -80,19 +88,20 @@ function Dashboard({ name }: { name: string }) {
 }
 
 function Offer({ leg }: { leg: Leg }) {
+  const { copy } = useLanguage();
   const { act, canOffer, tracking } = useCourier();
   return (
     <View style={styles.card}>
       <Summary leg={leg} />
       <View style={s.row}>
         <ActionButton
-          label="پذیرش سفارش"
+          label={copy.accept}
           primary
           disabled={!canOffer || !tracking.fix}
           onPress={() => void act({ kind: "accept", leg })}
         />
         <ActionButton
-          label="رد پیشنهاد"
+          label={copy.reject}
           disabled={!canOffer}
           onPress={() => void act({ kind: "reject", leg })}
         />
@@ -108,6 +117,7 @@ function Offers({
   preview: boolean;
   open: (tab: Tab) => void;
 }) {
+  const { copy, digits } = useLanguage();
   const {
     offers,
     profile,
@@ -119,11 +129,11 @@ function Offers({
     refresh,
   } = useCourier();
   const store = profile?.kind === "store";
-  const heading = store ? "پیشنهادهای فروشگاه" : "پیشنهادهای نزدیک";
+  const heading = store ? copy.storeOffers : copy.nearbyOffers;
   if (mission)
     return (
       <>
-        <Label style={s.section}>ارسال فعال</Label>
+        <Label style={s.section}>{copy.activeDelivery}</Label>
         <Pressable
           style={styles.card}
           accessibilityRole="button"
@@ -131,7 +141,7 @@ function Offers({
         >
           <Summary leg={mission} history />
           <View style={s.row}>
-            <Label style={[styles.link, s.flex]}>مشاهده مراحل ارسال</Label>
+            <Label style={[styles.link, s.flex]}>{copy.viewSteps}</Label>
             <Icon name="ArrowLeft" />
           </View>
         </Pressable>
@@ -145,10 +155,13 @@ function Offers({
           {!preview && (
             <Label style={s.small}>
               {store
-                ? profile.storeName || "فقط فروشگاه شما"
+                ? profile.storeName || copy.storeOnly
                 : offers
-                  ? digits(offers.length) + " پیشنهاد در دسترس"
-                  : "پیشنهادهای قابل دریافت شما"}
+                  ? digits(offers.length) +
+                    (offers.length === 1
+                      ? copy.singleOffer
+                      : copy.availableOffers)
+                  : copy.eligibleOffers}
             </Label>
           )}
         </View>
@@ -159,13 +172,13 @@ function Offers({
             style={s.row}
             onPress={() => open("offers")}
           >
-            <Label style={styles.link}>مشاهده همه</Label>
+            <Label style={styles.link}>{copy.viewAll}</Label>
             <Icon name="ArrowLeft" size={14} />
           </Pressable>
         ) : (
           confirmed && (
             <Label style={[s.badge, online ? local.online : local.offline]}>
-              {online ? "آنلاین" : "آفلاین"}
+              {online ? copy.online : copy.offline}
             </Label>
           )
         )}
@@ -174,30 +187,26 @@ function Offers({
         {!online || data?.presence.onDuty === false ? (
           <Notice
             icon="Radar"
-            title={
-              !online
-                ? "برای دریافت پیشنهاد آنلاین شوید"
-                : "در حال حاضر خارج از شیفت هستید"
-            }
-            hint="وضعیت فعالیت را از صفحه خانه تغییر دهید."
+            title={!online ? copy.goOnline : copy.offShift}
+            hint={copy.changeAvailability}
           />
         ) : nearbyError ? (
           <Notice
             icon="Radar"
-            title="پیشنهادها دریافت نشد"
-            hint={failure(nearbyError)}
+            title={copy.offerError}
+            hint={copy[failure(nearbyError)]}
             retry={refresh}
           />
         ) : !offers ? (
-          <Notice loading title="در حال بررسی پیشنهادها…" />
+          <Notice loading title={copy.loadingOffers} />
         ) : (
           <>
             {preview && <DeliveryMap legs={offers} />}
             {offers.length === 0 ? (
               <Notice
                 icon="Radar"
-                title="فعلاً پیشنهادی نیست"
-                hint="این بخش به‌صورت خودکار به‌روز می‌شود."
+                title={copy.noOffers}
+                hint={copy.autoRefresh}
               />
             ) : preview ? (
               <Offer leg={offers[0]} />
@@ -211,7 +220,7 @@ function Offers({
       </Gate>
       {!preview && (
         <Label style={[s.small, { textAlign: "center" }]}>
-          هر بار می‌توانید یک سفارش فعال داشته باشید.
+          {copy.oneOrder}
         </Label>
       )}
     </>
@@ -219,36 +228,38 @@ function Offers({
 }
 
 function Gate({ children }: { children: React.ReactNode }) {
+  const { copy } = useLanguage();
   const { offline, error, verified, refresh } = useCourier();
   if (offline)
     return (
       <Notice
         icon="Globe"
-        title="اتصال اینترنت قطع است"
-        hint="پس از اتصال، وضعیت فعالیت دوباره بررسی می‌شود."
+        title={copy.disconnected}
+        hint={copy.refreshStatus}
       />
     );
   if (error)
     return (
       <Notice
         icon="Radar"
-        title="وضعیت فعالیت دریافت نشد"
-        hint={failure(error)}
+        title={copy.availabilityError}
+        hint={copy[failure(error)]}
         retry={refresh}
       />
     );
-  if (!verified) return <Notice loading title="در حال بررسی وضعیت پیک…" />;
+  if (!verified) return <Notice loading title={copy.checkingCourier} />;
   return children;
 }
 function Tracking() {
+  const { copy } = useLanguage();
   const { tracking, track } = useCourier();
   if (!track || tracking.fix) return null;
   if (!tracking.issue)
-    return <Label style={styles.subtitle}>در حال دریافت موقعیت مکانی…</Label>;
+    return <Label style={styles.subtitle}>{copy.locating}</Label>;
   const label = {
-    permission: "دسترسی به موقعیت مکانی را از تنظیمات فعال کنید.",
-    position: "موقعیت فعلی دریافت نشد.",
-    upload: "ثبت موقعیت در بازارک ممکن نشد.",
+    permission: copy.locationPermission,
+    position: copy.locationError,
+    upload: copy.uploadError,
   }[tracking.issue];
   return <Notice title={label} retry={tracking.retry} />;
 }
@@ -262,6 +273,7 @@ export function CourierWorkspace(props: WorkspaceProps) {
   );
 }
 function DeliveryWorkspace({ tab, name }: WorkspaceProps) {
+  const { copy } = useLanguage();
   const router = useRouter();
   const { mission, busy, warning, verified, details } = useCourier();
   const open = (tab: Tab) => router.setParams({ tab });
@@ -270,10 +282,10 @@ function DeliveryWorkspace({ tab, name }: WorkspaceProps) {
   return (
     <>
       {tab === "home" && <Dashboard name={details?.fullName || name} />}
-      {busy && <Label style={styles.subtitle}>در حال بررسی درخواست…</Label>}
+      {busy && <Label style={styles.subtitle}>{copy.processingRequest}</Label>}
       {!!warning && (
         <Label accessibilityRole="alert" style={styles.error}>
-          {warning}
+          {copy[warning]}
         </Label>
       )}
       <Tracking />
@@ -285,13 +297,13 @@ function DeliveryWorkspace({ tab, name }: WorkspaceProps) {
             onPress={() => open("orders")}
           >
             <Icon name="ArrowRight" />
-            <Label style={s.title}>ارسال فعال</Label>
+            <Label style={s.title}>{copy.activeDelivery}</Label>
           </Pressable>
           <Gate>
             {mission ? (
               <Delivery key={mission.id} leg={mission} />
             ) : (
-              <Notice icon="Package" title="ارسال فعالی ندارید" />
+              <Notice icon="Package" title={copy.noDelivery} />
             )}
           </Gate>
           {!verified && <Steps />}

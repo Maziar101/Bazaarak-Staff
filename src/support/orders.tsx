@@ -1,3 +1,5 @@
+import { useLanguage } from "@/i18n/provider";
+import type { Message } from "@/i18n/messages";
 import { useState } from "react";
 import {
   Pressable,
@@ -9,7 +11,7 @@ import {
 import { Image } from "expo-image";
 import { Icon } from "@/components/icon";
 import { Artwork, Hero, Label, styles } from "@/components/ui";
-import { digits, Notice, s } from "@/courier/shared";
+import { Notice, s } from "@/courier/shared";
 import { lightColors as colors, fontFamily } from "@/theme/tokens";
 import { persianStyle } from "@/theme/persian";
 import type { Staff } from "@/auth/auth-api";
@@ -17,29 +19,39 @@ import { Badge, Detail, Locked, Pager, Records, u } from "./common";
 import { matches, type Order } from "./model";
 import { useOrders } from "./runtime";
 
-const names: Record<string, string> = {
-  pending: "در انتظار",
-  confirmed: "تأیید شده",
-  processing: "در حال پردازش",
-  preparing: "در حال آماده‌سازی",
-  ready: "آماده ارسال",
-  pending_pickup: "در انتظار دریافت",
-  picked_up: "دریافت شده",
-  delivering: "در مسیر",
-  shipped: "ارسال شده",
-  delivered: "تحویل شد",
-  completed: "تکمیل شد",
-  cancelled: "لغو شد",
-  canceled: "لغو شد",
-  failed: "ناموفق",
-  paid: "پرداخت شد",
-  unpaid: "پرداخت نشده",
-  refunded: "بازپرداخت شد",
+const names: Record<string, Message> = {
+  pending: "pending",
+  confirmed: "confirmed",
+  processing: "processing",
+  preparing: "preparing",
+  ready: "readyToShip",
+  pending_pickup: "pendingPickup",
+  picked_up: "collected",
+  delivering: "enRoute",
+  shipped: "shipped",
+  delivered: "delivered",
+  completed: "orderCompleted",
+  cancelled: "orderCancelled",
+  canceled: "orderCancelled",
+  failed: "failed",
+  paid: "paid",
+  unpaid: "unpaid",
+  refunded: "refunded",
 };
-function statusName(key: string) {
-  return Object.hasOwn(names, key) ? names[key] : key;
+function useOrderLabels() {
+  const { copy, digits } = useLanguage();
+  function statusName(key: string, fallback?: string | null) {
+    return Object.hasOwn(names, key)
+      ? copy[names[key]]
+      : fallback || key || copy.unknown;
+  }
+  function orderTitle(order: Order) {
+    return order.number ? copy.orderPrefix + digits(order.number) : copy.order;
+  }
+  return { statusName, orderTitle };
 }
 function Status({ order }: { order: Order }) {
+  const { statusName } = useOrderLabels();
   const key = order.status;
   const tone = ["delivered", "completed"].includes(key)
     ? "green"
@@ -56,12 +68,7 @@ function Status({ order }: { order: Order }) {
             ].includes(key)
           ? "amber"
           : "gray";
-  return (
-    <Badge
-      tone={tone}
-      text={order.statusLabel || statusName(key) || "نامشخص"}
-    />
-  );
+  return <Badge tone={tone} text={statusName(key, order.statusLabel)} />;
 }
 function OrderImage({ url }: { url?: string | null }) {
   const [failed, setFailed] = useState<string>();
@@ -80,18 +87,18 @@ function OrderImage({ url }: { url?: string | null }) {
     </View>
   );
 }
-function orderTitle(order: Order) {
-  return order.number ? "سفارش " + digits(order.number) : "سفارش";
-}
+
 function OrderDetails({ order }: { order: Order }) {
+  const { copy, digits, date, end } = useLanguage();
+  const { orderTitle, statusName } = useOrderLabels();
   const fields = [
-    ["شناسه", order.id],
-    ["مشتری", order.customer],
-    ["فروشگاه", order.store],
-    ["تاریخ ثبت", order.createdAt],
-    ["وضعیت پرداخت", order.payment && statusName(order.payment)],
-    ["وضعیت ارسال", order.delivery && statusName(order.delivery)],
-    ["پیک", order.courier],
+    [copy.id, order.id],
+    [copy.customer, order.customer],
+    [copy.store, order.store],
+    [copy.createdAt, order.createdAt && date(order.createdAt)],
+    [copy.paymentStatus, order.payment && statusName(order.payment)],
+    [copy.deliveryStatus, order.delivery && statusName(order.delivery)],
+    [copy.courier, order.courier],
   ];
   return (
     <>
@@ -108,7 +115,7 @@ function OrderDetails({ order }: { order: Order }) {
               <Label style={s.small}>{k}</Label>
               <Label
                 selectable
-                style={[s.flex, { textAlign: "left", fontSize: 13 }]}
+                style={[s.flex, { textAlign: end, fontSize: 13 }]}
               >
                 {v}
               </Label>
@@ -117,14 +124,14 @@ function OrderDetails({ order }: { order: Order }) {
       </View>
       {!!order.items?.length && (
         <>
-          <Label style={s.section}>اقلام سفارش</Label>
+          <Label style={s.section}>{copy.items}</Label>
           <View style={[styles.card, u.list]}>
             {order.items.map((item, i) => (
               <View key={i} style={[s.row, local.info, i > 0 && u.rule]}>
                 <Label style={[s.flex, s.strong]}>{item.title || "—"}</Label>
                 {item.quantity != null && (
                   <Label style={s.small}>
-                    {"تعداد " + digits(item.quantity)}
+                    {copy.quantity + digits(item.quantity)}
                   </Label>
                 )}
               </View>
@@ -132,26 +139,23 @@ function OrderDetails({ order }: { order: Order }) {
           </View>
         </>
       )}
-      <Locked>
-        فقط اطلاعات فهرست سفارش‌ها نمایش داده می‌شود. تغییر سفارش غیرفعال است.
-      </Locked>
+      <Locked>{copy.readOnlyOrder}</Locked>
     </>
   );
 }
 
 type Open = (tab: "orders" | "users" | "tickets") => void;
 function Dashboard({ name, open }: { name: string; open: Open }) {
+  const { copy } = useLanguage();
   return (
     <>
       <Hero>
         <View style={[s.flex, local.greeting]}>
-          <Label style={s.small}>میز پشتیبانی</Label>
+          <Label style={s.small}>{copy.supportDesk}</Label>
           <Label style={s.title} numberOfLines={2}>
-            {name ? "سلام، " + name.split(/\s+/)[0] : "خوش آمدید"}
+            {name ? copy.hello + name.split(/\s+/)[0] : copy.welcome}
           </Label>
-          <Label style={s.small}>
-            کدام سفارش‌ها امروز نیاز به پیگیری دارند؟
-          </Label>
+          <Label style={s.small}>{copy.supportPrompt}</Label>
         </View>
         <Artwork type="support" />
       </Hero>
@@ -161,7 +165,7 @@ function Dashboard({ name, open }: { name: string; open: Open }) {
             key={key}
             accessibilityRole="button"
             accessibilityLabel={
-              key === "orders" ? "بررسی سفارش‌ها" : "فهرست کاربران"
+              key === "orders" ? copy.reviewOrders : copy.userList
             }
             onPress={() => open(key)}
             style={[s.flex, styles.card, local.shortcut]}
@@ -174,23 +178,23 @@ function Dashboard({ name, open }: { name: string; open: Open }) {
               <Icon name="ArrowLeft" size={15} color={colors.muted} />
             </View>
             <Label style={s.section}>
-              {key === "orders" ? "سفارش‌ها" : "کاربران"}
+              {key === "orders" ? copy.orders : copy.users}
             </Label>
             <Label style={s.small}>
-              {key === "orders" ? "بررسی وضعیت سفارش" : "مشاهده بر اساس نقش"}
+              {key === "orders" ? copy.checkOrder : copy.byRole}
             </Label>
           </Pressable>
         ))}
       </View>
       <View style={s.row}>
-        <Label style={[s.section, s.flex]}>سفارش‌های اخیر</Label>
+        <Label style={[s.section, s.flex]}>{copy.recentOrders}</Label>
         <Pressable
           accessibilityRole="button"
           onPress={() => open("orders")}
           hitSlop={8}
           style={s.row}
         >
-          <Label style={styles.link}>مشاهده همه</Label>
+          <Label style={styles.link}>{copy.viewAll}</Label>
           <Icon name="ArrowLeft" size={15} />
         </Pressable>
       </View>
@@ -209,7 +213,9 @@ export function Orders({
   open: Open;
   top: () => void;
 }) {
+  const { copy, direction, align } = useLanguage();
   const [page, setPage] = useState(1);
+  const { orderTitle, statusName } = useOrderLabels();
   const [search, find] = useState("");
   const [status, choose] = useState("");
   const [selected, select] = useState<string>();
@@ -225,24 +231,29 @@ export function Orders({
       ) : (
         <>
           <View>
-            <Label style={s.title}>سفارش‌ها</Label>
-            <Label style={s.small}>جست‌وجو و فیلتر در صفحه فعلی</Label>
+            <Label style={s.title}>{copy.orders}</Label>
+            <Label style={s.small}>{copy.pageSearch}</Label>
           </View>
           <View style={[s.row, local.search]}>
             <Icon name="Search" color={colors.muted} />
             <TextInput
               value={search}
               onChangeText={find}
-              accessibilityLabel="جست‌وجوی سفارش"
-              placeholder="شماره سفارش، مشتری یا فروشگاه"
+              accessibilityLabel={copy.searchOrders}
+              placeholder={copy.searchHint}
               placeholderTextColor={colors.muted}
               autoCorrect={false}
-              style={[s.flex, local.input, persianStyle(search || "فارسی")]}
+              style={[
+                s.flex,
+                local.input,
+                { textAlign: align, writingDirection: direction },
+                persianStyle(search || copy.language),
+              ]}
             />
             {!!search && (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="پاک کردن جست‌وجو"
+                accessibilityLabel={copy.clearSearch}
                 hitSlop={10}
                 onPress={() => find("")}
               >
@@ -271,9 +282,12 @@ export function Orders({
                     ]}
                   >
                     {key
-                      ? query.data?.rows.find((r) => r.status === key)
-                          ?.statusLabel || statusName(key)
-                      : "همه"}
+                      ? statusName(
+                          key,
+                          query.data?.rows.find((r) => r.status === key)
+                            ?.statusLabel,
+                        )
+                      : copy.all}
                   </Label>
                 </Pressable>
               ))}
@@ -281,7 +295,7 @@ export function Orders({
           )}
         </>
       )}
-      <Records offline={offline} query={query} empty="سفارشی در این صفحه نیست">
+      <Records offline={offline} query={query} empty={copy.noOrdersHere}>
         {(rows) => {
           const visible = home
             ? rows.slice(0, 3)
@@ -290,8 +304,8 @@ export function Orders({
             return (
               <Notice
                 icon="Package"
-                title="سفارشی با این فیلتر پیدا نشد"
-                hint="فیلتر یا صفحه را تغییر دهید."
+                title={copy.noMatches}
+                hint={copy.changeFilter}
               />
             );
           return (
@@ -323,7 +337,7 @@ export function Orders({
       </Records>
       {home ? (
         <Pressable accessibilityRole="button" onPress={() => open("tickets")}>
-          <Locked>تیکت‌ها در حالت پیش‌نمایش هستند.</Locked>
+          <Locked>{copy.ticketPreview}</Locked>
         </Pressable>
       ) : (
         (page > 1 || query.isSuccess) && (
@@ -338,17 +352,13 @@ export function Orders({
         )
       )}
       {selected && (
-        <Detail title="جزئیات سفارش" close={() => select(undefined)}>
-          <Records
-            offline={offline}
-            query={query}
-            empty="سفارش دیگر در این صفحه نیست"
-          >
+        <Detail title={copy.orderDetails} close={() => select(undefined)}>
+          <Records offline={offline} query={query} empty={copy.orderGone}>
             {() =>
               order ? (
                 <OrderDetails order={order} />
               ) : (
-                <Notice icon="Package" title="سفارش دیگر در این صفحه نیست" />
+                <Notice icon="Package" title={copy.orderGone} />
               )
             }
           </Records>
@@ -387,7 +397,7 @@ const local = StyleSheet.create({
   },
   input: {
     minHeight: 46,
-    textAlign: "right",
+
     fontFamily,
     fontSize: 14,
     color: colors.text,

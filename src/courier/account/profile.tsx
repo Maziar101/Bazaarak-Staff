@@ -1,3 +1,5 @@
+import { useLanguage } from "@/i18n/provider";
+import type { Message } from "@/i18n/messages";
 import { useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Image } from "expo-image";
@@ -13,7 +15,7 @@ import { lightColors as colors } from "@/theme/colors";
 import { fontFamily } from "@/theme/tokens";
 import { persianStyle } from "@/theme/persian";
 import { useAccount, failure } from "../runtime";
-import { digits, s } from "../shared";
+import { s } from "../shared";
 import {
   changes,
   fields,
@@ -23,31 +25,32 @@ import {
   type Field,
 } from "./contracts";
 
-const labels: Record<Field, string> = {
-  fullName: "نام و نام خانوادگی",
-  phone: "شماره تلفن",
-  city: "شهر",
-  dateOfBirth: "تاریخ تولد میلادی",
-  avatarUrl: "پیوند تصویر پروفایل",
-  vehicleType: "نوع وسیله",
-  vehicleModel: "مدل",
-  vehicleColor: "رنگ",
-  vehicleYear: "سال ساخت",
-  vehiclePlate: "پلاک",
-  vehicleImageUrl: "پیوند تصویر وسیله",
+const labels: Record<Field, Message> = {
+  fullName: "fullName",
+  phone: "phoneNumber",
+  city: "city",
+  dateOfBirth: "birthDate",
+  avatarUrl: "avatarUrl",
+  vehicleType: "vehicleType",
+  vehicleModel: "model",
+  vehicleColor: "color",
+  vehicleYear: "year",
+  vehiclePlate: "plate",
+  vehicleImageUrl: "vehicleUrl",
 };
 function Status({ value }: { value: Details["identity"] }) {
+  const { copy } = useLanguage();
   const verified =
     value === true || value === "verified" || value === "approved";
   const text = verified
-    ? "تأیید شده"
+    ? copy.verified
     : value === false || value === "unverified"
-      ? "تأیید نشده"
+      ? copy.unverified
       : value === "pending"
-        ? "در حال بررسی"
+        ? copy.underReview
         : value === "rejected"
-          ? "رد شده"
-          : value || "نامشخص";
+          ? copy.rejected
+          : value || copy.unknown;
   return (
     <Label style={[s.badge, verified ? local.verified : local.unknown]}>
       {text}
@@ -101,6 +104,7 @@ function Photo({ url, name }: { url?: string | null; name?: string }) {
   );
 }
 function Edit({ label, onPress }: { label: string; onPress: () => void }) {
+  const { copy } = useLanguage();
   return (
     <Pressable
       accessibilityRole="button"
@@ -109,32 +113,28 @@ function Edit({ label, onPress }: { label: string; onPress: () => void }) {
       style={local.edit}
     >
       <Icon name="Edit" size={15} />
-      <Label style={styles.link}>ویرایش</Label>
+      <Label style={styles.link}>{copy.edit}</Label>
     </Pressable>
   );
 }
 function ProfileNotice() {
+  const { copy } = useLanguage();
   const { offline, profileError, details, reloadProfile } = useAccount();
-  if (offline)
-    return (
-      <Label style={styles.error}>
-        اتصال اینترنت قطع است. ذخیره تغییرات غیرفعال است.
-      </Label>
-    );
+  if (offline) return <Label style={styles.error}>{copy.offlineEdit}</Label>;
   if (profileError)
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="دریافت دوباره پروفایل"
+        accessibilityLabel={copy.retryProfile}
         onPress={() => void reloadProfile()}
         style={[s.row, local.notice]}
       >
-        <Label style={[s.small, s.flex]}>{failure(profileError)}</Label>
-        <Label style={styles.link}>تلاش دوباره</Label>
+        <Label style={[s.small, s.flex]}>{copy[failure(profileError)]}</Label>
+        <Label style={styles.link}>{copy.retry}</Label>
       </Pressable>
     );
   if (!details)
-    return <Label style={styles.subtitle}>در حال دریافت حساب…</Label>;
+    return <Label style={styles.subtitle}>{copy.loadingAccount}</Label>;
   return null;
 }
 export function Profile({
@@ -144,12 +144,13 @@ export function Profile({
   name: string;
   edit: (editor: Editor) => void;
 }) {
+  const { copy, digits } = useLanguage();
   const { details: p, profile } = useAccount();
-  const title = p?.fullName || name || "پیک";
+  const title = p?.fullName || name || copy.courier;
   const metrics = [
-    ["تحویل موفق", p?.delivered],
-    ["به‌موقع", p?.onTime],
-    ["نرخ موفقیت", p?.success],
+    [copy.successful, p?.delivered],
+    [copy.onTime, p?.onTime],
+    [copy.successRate, p?.success],
   ] as const;
   const model = [p?.vehicleType, p?.vehicleModel, p?.vehicleColor]
     .filter(Boolean)
@@ -157,8 +158,8 @@ export function Profile({
   return (
     <>
       <View style={s.row}>
-        <Label style={[s.title, s.flex]}>حساب من</Label>
-        <Edit label="ویرایش پروفایل" onPress={() => edit("profile")} />
+        <Label style={[s.title, s.flex]}>{copy.myAccount}</Label>
+        <Edit label={copy.editProfile} onPress={() => edit("profile")} />
       </View>
       <Hero>
         <View style={s.flex}>
@@ -169,9 +170,9 @@ export function Profile({
               <Label style={s.small}>
                 {[
                   profile?.kind === "store"
-                    ? "پیک " + (profile.storeName || "فروشگاه")
-                    : "پیک بازارک",
-                  p?.courierCode && "کد " + digits(p.courierCode),
+                    ? copy.storeCourier + (profile.storeName || copy.store)
+                    : copy.platformCourier,
+                  p?.courierCode && copy.code + digits(p.courierCode),
                 ]
                   .filter(Boolean)
                   .join(" · ")}
@@ -202,23 +203,23 @@ export function Profile({
         </View>
       </Hero>
       <ProfileNotice />
-      <Label style={s.section}>اطلاعات شخصی</Label>
+      <Label style={s.section}>{copy.personalInfo}</Label>
       <View style={[styles.card, { paddingVertical: 0, gap: 0 }]}>
-        <Row icon="Compass" label="شهر" border={false}>
+        <Row icon="Compass" label={copy.city} border={false}>
           <Label style={s.strong}>{p?.city || "—"}</Label>
         </Row>
-        <Row icon="Phone" label="تلفن">
+        <Row icon="Phone" label={copy.phone}>
           <Label style={[s.strong, { writingDirection: "ltr" }]}>
             {p?.phone || "—"}
           </Label>
         </Row>
-        <Row icon="ShieldCheck" label="تأیید مدارک">
+        <Row icon="ShieldCheck" label={copy.documents}>
           <Status value={p?.identity} />
         </Row>
       </View>
       <View style={s.row}>
-        <Label style={[s.section, s.flex]}>وسیله نقلیه</Label>
-        <Edit label="ویرایش وسیله نقلیه" onPress={() => edit("vehicle")} />
+        <Label style={[s.section, s.flex]}>{copy.vehicle}</Label>
+        <Edit label={copy.editVehicle} onPress={() => edit("vehicle")} />
       </View>
       <View style={[styles.card, s.row, { padding: 13 }]}>
         <Photo url={p?.vehicleImageUrl} />
@@ -239,7 +240,7 @@ export function Profile({
       >
         <Icon name="ArrowRight" color={colors.errorText} />
         <Label style={[s.strong, { color: colors.errorText }]}>
-          خروج از حساب
+          {copy.logout}
         </Label>
       </Pressable>
     </>
@@ -256,6 +257,7 @@ export function EditForm({
   editor: Editor;
   close: () => void;
 }) {
+  const { copy, digits, direction, align } = useLanguage();
   const { details, profileError, ready, api, scope, reloadProfile } =
     useAccount();
   const [draft, setDraft] = useState<Draft>({});
@@ -290,7 +292,7 @@ export function EditForm({
       <View style={s.row}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="بازگشت"
+          accessibilityLabel={copy.back}
           hitSlop={12}
           onPress={close}
           disabled={busy}
@@ -298,13 +300,16 @@ export function EditForm({
           <Icon name="ArrowRight" size={22} />
         </Pressable>
         <Label style={s.title}>
-          {editor === "profile" ? "ویرایش پروفایل" : "ویرایش وسیله نقلیه"}
+          {editor === "profile" ? copy.editProfile : copy.editVehicle}
         </Label>
       </View>
       <ProfileNotice />
       <View style={styles.card}>
         {fields[editor].map((field) => {
-          const value = draft[field] ?? display(field, details?.[field]);
+          const initial = display(field, details?.[field]);
+          const value =
+            draft[field] ??
+            (field === "dateOfBirth" ? digits(initial) : initial);
           const url = field.endsWith("Url");
           const ltr =
             url ||
@@ -313,10 +318,10 @@ export function EditForm({
             field === "vehicleYear";
           return (
             <View key={field} style={{ gap: 5 }}>
-              <Label style={s.strong}>{labels[field]}</Label>
+              <Label style={s.strong}>{copy[labels[field]]}</Label>
               <TextInput
                 testID={field}
-                accessibilityLabel={labels[field]}
+                accessibilityLabel={copy[labels[field]]}
                 value={value}
                 onChangeText={(value) => {
                   save.reset();
@@ -327,7 +332,7 @@ export function EditForm({
                   url
                     ? "https://…"
                     : field === "dateOfBirth"
-                      ? "YYYY-MM-DD"
+                      ? copy.isoHint
                       : "—"
                 }
                 keyboardType={
@@ -344,9 +349,17 @@ export function EditForm({
                 placeholderTextColor={colors.muted}
                 style={[
                   local.input,
+                  { textAlign: align, writingDirection: direction },
                   !enabled && { backgroundColor: colors.surfaceSecondary },
                   ltr && { textAlign: "left", writingDirection: "ltr" },
-                  persianStyle(value || "فارسی"),
+                  persianStyle(
+                    value ||
+                      (field === "dateOfBirth"
+                        ? copy.isoHint
+                        : ltr
+                          ? ""
+                          : copy.language),
+                  ),
                 ]}
               />
             </View>
@@ -355,16 +368,10 @@ export function EditForm({
       </View>
       {invalid && (
         <Label style={styles.error}>
-          {editor === "profile"
-            ? "نام، تاریخ میلادی و پیوند امن تصویر را بررسی کنید."
-            : "پیوند تصویر باید با https آغاز شود."}
+          {editor === "profile" ? copy.checkProfile : copy.checkUrl}
         </Label>
       )}
-      {save.isError && (
-        <Label style={styles.error}>
-          ذخیره تغییرات تأیید نشد. اطلاعات حساب را دوباره بررسی کنید.
-        </Label>
-      )}
+      {save.isError && <Label style={styles.error}>{copy.saveFailed}</Label>}
       <Pressable
         accessibilityRole="button"
         disabled={!enabled || !valid}
@@ -376,7 +383,7 @@ export function EditForm({
         style={[styles.primary, (!enabled || !valid) && { opacity: 0.45 }]}
       >
         <Label style={[s.strong, { color: "white" }]}>
-          {busy ? "در حال ذخیره…" : "ذخیره تغییرات"}
+          {busy ? copy.saving : copy.save}
         </Label>
         <Icon name="Check" color="white" />
       </Pressable>
@@ -444,7 +451,7 @@ const local = StyleSheet.create({
     borderRadius: 14,
     minHeight: 46,
     paddingHorizontal: 12,
-    textAlign: "right",
+
     fontFamily,
     fontSize: 15,
     color: colors.text,

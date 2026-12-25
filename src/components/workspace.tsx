@@ -1,3 +1,5 @@
+import { useLanguage } from "@/i18n/provider";
+import type { Message } from "@/i18n/messages";
 import { ScrollToTop } from "./paged-rows";
 import { useRef, type ComponentRef } from "react";
 import { Orders } from "@/support/orders";
@@ -20,18 +22,17 @@ import { surfaceShadow } from "@/theme/surface-shadow";
 import { Brand, Label, Primary, styles } from "./ui";
 import { Icon, type IconName } from "./icon";
 
-const roles = { courier: "پیک", support: "پشتیبانی" };
 type StaffTab = Tab | "users" | "tickets";
-const features: Record<Role, [IconName, string, StaffTab][]> = {
+const features: Record<Role, [IconName, Message, StaffTab][]> = {
   courier: [
-    ["Radar", "پیشنهادها", "offers"],
-    ["Package", "سفارش‌ها", "orders"],
-    ["Wallet", "درآمد", "income"],
+    ["Radar", "offers", "offers"],
+    ["Package", "orders", "orders"],
+    ["Wallet", "earnings", "income"],
   ],
   support: [
-    ["Package", "سفارش‌ها", "orders"],
-    ["Users", "کاربران", "users"],
-    ["MessageCircle", "تیکت‌ها", "tickets"],
+    ["Package", "orders", "orders"],
+    ["Users", "users", "users"],
+    ["MessageCircle", "tickets", "tickets"],
   ],
 };
 
@@ -44,12 +45,13 @@ function Navigation({
   account: boolean;
   tab: StaffTab;
 }) {
+  const { copy } = useLanguage();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const items: [IconName, string, StaffTab][] = [
-    ["House", "خانه", "home"],
+  const items: [IconName, Message, StaffTab][] = [
+    ["House", "home", "home"],
     ...features[role],
-    ["UserRound", "حساب", "home"],
+    ["UserRound", "account", "home"],
   ];
   return (
     <View
@@ -63,7 +65,8 @@ function Navigation({
         },
       ]}
     >
-      {items.map(([name, label, target]) => {
+      {items.map(([name, key, target]) => {
+        const label = copy[key];
         const isAccount = name === "UserRound";
         const selected = account
           ? isAccount
@@ -105,34 +108,38 @@ function Navigation({
 }
 
 function Account({ user }: { user: Staff }) {
+  const { copy, align } = useLanguage();
   return (
     <>
-      <Label style={[styles.title, { textAlign: "right" }]}>حساب من</Label>
+      <Label style={[styles.title, { textAlign: align }]}>
+        {copy.myAccount}
+      </Label>
       <View style={styles.card}>
         <View style={s.feature}>
           <View style={s.avatar}>
             <Icon name="UserRound" size={26} />
           </View>
           <View style={{ flex: 1 }}>
-            <Label style={s.section}>{user.name || roles[user.role]}</Label>
-            <Label style={s.meta}>{roles[user.role]} بازارک</Label>
+            <Label style={s.section}>{user.name || copy[user.role]}</Label>
+            <Label style={s.meta}>{copy.supportTeam}</Label>
           </View>
         </View>
         <View style={[s.feature, s.rule]}>
           <Icon name="ShieldCheck" color={colors.success} />
-          <Label style={s.label}>نشست این دستگاه</Label>
-          <Label style={{ color: colors.success }}>فعال</Label>
+          <Label style={s.label}>{copy.sessionOnDevice}</Label>
+          <Label style={{ color: colors.success }}>{copy.active}</Label>
         </View>
       </View>
-      <Primary label="خروج از حساب" onPress={logout} />
+      <Primary label={copy.logout} onPress={logout} />
       <Label style={[s.meta, { textAlign: "center" }]}>
-        خروج فقط روی همین دستگاه انجام می‌شود.
+        {copy.localLogout}
       </Label>
     </>
   );
 }
 
 export function Workspace({ route }: { route: Role | "account" }) {
+  const { copy, direction } = useLanguage();
   const state = useSession();
   const router = useRouter();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -170,7 +177,7 @@ export function Workspace({ route }: { route: Role | "account" }) {
   const main = !editor && !inbox;
   return (
     <SafeAreaView
-      style={styles.screen}
+      style={[styles.screen, { direction }]}
       edges={
         main ? ["top", "right", "left"] : ["top", "right", "left", "bottom"]
       }
@@ -178,9 +185,7 @@ export function Workspace({ route }: { route: Role | "account" }) {
       <View style={s.header}>
         <Brand small />
         <View style={s.separator} />
-        <Label style={[s.meta, { fontWeight: "700" }]}>
-          {roles[user.role]}
-        </Label>
+        <Label style={[s.meta, { fontWeight: "700" }]}>{copy[user.role]}</Label>
         {courier && main && (
           <>
             <View style={{ flex: 1 }} />

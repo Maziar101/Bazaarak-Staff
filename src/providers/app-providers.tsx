@@ -6,7 +6,7 @@ import {
 } from "react";
 import { Connection, useDeviceState } from "./connection";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { LocaleProvider } from "expo-router";
+import { DeviceLanguage } from "@/i18n/provider";
 import { createSession } from "@/auth/session";
 import { vault } from "@/auth/token-storage";
 
@@ -70,12 +70,12 @@ export function AppProviders({ children }: PropsWithChildren) {
     return () => clearTimeout(timer);
   }, [state, active, connected]);
   return (
-    <LocaleProvider direction="rtl">
+    <DeviceLanguage active={active} pausedAt={connection.since}>
       <Connection.Provider value={connection}>
         <QueryClientProvider client={queryClient}>
           {children}
         </QueryClientProvider>
       </Connection.Provider>
-    </LocaleProvider>
+    </DeviceLanguage>
   );
 }

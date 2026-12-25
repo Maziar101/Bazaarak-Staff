@@ -1,16 +1,11 @@
+import { useLanguage } from "@/i18n/provider";
+import type { Message } from "@/i18n/messages";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Icon, type IconName } from "@/components/icon";
 import { Label, styles } from "@/components/ui";
 import { lightColors as colors } from "@/theme/colors";
 import type { Leg } from "./model";
 
-export function digits(value: number | string | null | undefined) {
-  return value == null
-    ? "—"
-    : String(value)
-        .replace(/[0-9]/g, (n) => "۰۱۲۳۴۵۶۷۸۹"[Number(n)])
-        .replace(".", "٫");
-}
 export function Notice({
   icon = "Compass",
   title,
@@ -24,6 +19,7 @@ export function Notice({
   retry?: () => void;
   loading?: boolean;
 }) {
+  const { copy } = useLanguage();
   return (
     <View style={[styles.card, s.notice]} accessibilityLiveRegion="polite">
       <View style={s.medallion}>
@@ -37,7 +33,7 @@ export function Notice({
       {hint && <Label style={[s.small, { textAlign: "center" }]}>{hint}</Label>}
       {retry && (
         <Pressable accessibilityRole="button" onPress={retry} style={s.retry}>
-          <Label style={styles.link}>تلاش دوباره</Label>
+          <Label style={styles.link}>{copy.retry}</Label>
         </Pressable>
       )}
     </View>
@@ -71,13 +67,13 @@ export function ActionButton({
     </Pressable>
   );
 }
-const statusLabels: Record<string, string> = {
-  pending_pickup: "در انتظار دریافت",
-  picked_up: "دریافت شد",
-  delivering: "در حال ارسال",
-  delivered: "تحویل شد",
-  cancelled: "لغو شد",
-  completed: "تکمیل شد",
+const statusLabels: Record<string, Message> = {
+  pending_pickup: "pendingPickup",
+  picked_up: "pickedUp",
+  delivering: "delivering",
+  delivered: "delivered",
+  cancelled: "orderCancelled",
+  completed: "orderCompleted",
 };
 export function Summary({
   leg,
@@ -86,9 +82,12 @@ export function Summary({
   leg: Leg;
   history?: boolean;
 }) {
-  const number = leg.orderNumber ? "سفارش " + digits(leg.orderNumber) : "";
+  const { copy, digits } = useLanguage();
+  const number = leg.orderNumber
+    ? copy.orderPrefix + digits(leg.orderNumber)
+    : "";
   const distance =
-    leg.distanceKm == null ? "" : digits(leg.distanceKm) + " کیلومتر";
+    leg.distanceKm == null ? "" : digits(leg.distanceKm) + copy.km;
   const done = ["delivered", "completed"].includes(leg.status);
   const cancelled = leg.status === "cancelled";
   return (
@@ -98,12 +97,13 @@ export function Summary({
       </View>
       <View style={s.flex}>
         <Label style={s.strong} numberOfLines={2}>
-          {leg.storeName || number || "سفارش"}
+          {leg.storeName || number || copy.order}
         </Label>
         <Label style={s.small}>
           {[leg.storeName && number, history ? distance : leg.customerName]
             .filter(Boolean)
-            .join("  ·  ") || (!history && !leg.status ? "پیشنهاد ارسال" : "")}
+            .join("  ·  ") ||
+            (!history && !leg.status ? copy.deliveryOffer : "")}
         </Label>
       </View>
       {history ? (
@@ -124,7 +124,9 @@ export function Summary({
             },
           ]}
         >
-          {leg.statusLabel || statusLabels[leg.status] || "—"}
+          {Object.hasOwn(statusLabels, leg.status)
+            ? copy[statusLabels[leg.status]]
+            : leg.statusLabel || "—"}
         </Label>
       ) : distance ? (
         <Label style={s.strong}>{distance}</Label>
@@ -137,7 +139,7 @@ export const s = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
   section: { fontSize: 18, fontWeight: "700", lineHeight: 30 },
-  title: { ...styles.title, textAlign: "right" },
+  title: { ...styles.title, textAlign: "auto" },
   strong: { fontSize: 14, fontWeight: "700" },
   small: { color: colors.muted, fontSize: 12, lineHeight: 21 },
   badge: {

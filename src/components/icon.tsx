@@ -1,3 +1,4 @@
+import { useLanguage } from "@/i18n/provider";
 // Bazaarak storefront Lucide artwork (ISC), plus staff-specific outline icons.
 import { SvgXml } from "react-native-svg";
 import { lightColors as colors } from "@/theme/colors";
@@ -61,5 +62,15 @@ export function Icon({
   size?: number;
   color?: string;
 }) {
-  return <SvgXml xml={shapes[name]} width={size} height={size} color={color} />;
+  const { rtl } = useLanguage();
+  const glyph = rtl
+    ? name
+    : name === "ArrowRight"
+      ? "ArrowLeft"
+      : name === "ArrowLeft"
+        ? "ArrowRight"
+        : name;
+  return (
+    <SvgXml xml={shapes[glyph]} width={size} height={size} color={color} />
+  );
 }

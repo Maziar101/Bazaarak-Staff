@@ -1,3 +1,4 @@
+import { useLanguage } from "@/i18n/provider";
 import { useFonts } from "expo-font";
 import { persianFonts } from "@/theme/persian";
 import { Stack } from "expo-router";
@@ -15,10 +16,11 @@ import { messages } from "@/auth/messages";
 import { CourierProvider } from "@/courier/runtime";
 
 function Routes() {
+  const { copy, direction } = useLanguage();
   const state = useSession();
   if (state.status === "checking") {
     return (
-      <View style={styles.center}>
+      <View style={[styles.center, { direction }]}>
         <Brand />
         <ActivityIndicator color="#242423" />
       </View>
@@ -26,14 +28,14 @@ function Routes() {
   }
   if (state.status === "locked") {
     return (
-      <View style={styles.center}>
+      <View style={[styles.center, { direction }]}>
         <Brand />
-        <Label style={styles.subtitle}>{messages[state.error]}</Label>
+        <Label style={styles.subtitle}>{copy[messages[state.error]]}</Label>
         <View style={{ width: "100%", maxWidth: 360, gap: 16 }}>
           {state.error !== "storage" && (
-            <Primary label="تلاش دوباره" onPress={retry} />
+            <Primary label={copy.retry} onPress={retry} />
           )}
-          <Primary label="خروج از حساب" onPress={logout} />
+          <Primary label={copy.logout} onPress={logout} />
         </View>
       </View>
     );

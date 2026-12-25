@@ -1,3 +1,4 @@
+import type { Message } from "@/i18n/messages";
 import {
   createContext,
   useContext,
@@ -19,16 +20,14 @@ import { courierApi, type Action } from "./api";
 import { eligible, scopedMission, type Leg, type Filter } from "./model";
 import { permission, useTracking } from "./location";
 
-export function failure(error: unknown) {
+export function failure(error: unknown): Message {
   if (error instanceof StaffError) {
-    if (error.code === "denied") return "دسترسی به این بخش تأیید نشد.";
-    if (error.code === "limited")
-      return "تعداد درخواست‌ها زیاد است. کمی صبر کنید.";
-    if (error.code === "invalid") return "اطلاعات دریافتی قابل تأیید نیست.";
-    if (error.code === "rejected")
-      return "درخواست پذیرفته نشد. وضعیت سفارش را بررسی کنید.";
+    if (error.code === "denied") return "accessDenied";
+    if (error.code === "limited") return "rateLimited";
+    if (error.code === "invalid") return "invalidData";
+    if (error.code === "rejected") return "requestRejected";
   }
-  return "دریافت اطلاعات از بازارک ممکن نشد.";
+  return "loadError";
 }
 
 function useData(userId: string) {
@@ -52,7 +51,7 @@ function useData(userId: string) {
   const account = path === "/account" && view !== "inbox";
   const ready = !!(active && connected);
   const [busy, setBusy] = useState(false);
-  const [warning, warn] = useState("");
+  const [warning, warn] = useState<Message | "">("");
   const lock = useRef(false);
   // A permission prompt can resolve after a tab change or sign-out.
   const actionScope = useRef<AbortSignal | null>(null);
@@ -219,7 +218,7 @@ function useData(userId: string) {
         action.online &&
         !(await permission().catch(() => false))
       ) {
-        warn("برای آنلاین شدن، موقعیت مکانی و دسترسی برنامه را فعال کنید.");
+        warn("enableLocation");
         return;
       }
       if (
@@ -230,7 +229,7 @@ function useData(userId: string) {
           action.kind !== "advance" &&
           Date.now() - nearby.dataUpdatedAt > 35_000)
       ) {
-        warn("اطلاعات در حال تازه‌سازی است. دوباره بررسی کنید.");
+        warn("refreshing");
         return;
       }
       if (origin.aborted) return;
@@ -243,7 +242,7 @@ function useData(userId: string) {
         e instanceof StaffError &&
           (e.code === "denied" || e.code === "limited" || e.code === "rejected")
           ? failure(e)
-          : "نتیجه درخواست مشخص نیست. پیش از تلاش دوباره وضعیت را بررسی کنید.",
+          : "unknownResult",
       );
     } finally {
       if (sent || !origin.aborted) {

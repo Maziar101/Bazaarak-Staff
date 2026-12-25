@@ -1,3 +1,4 @@
+import { useLanguage } from "@/i18n/provider";
 import { useState } from "react";
 import { View } from "react-native";
 import { Label, styles } from "@/components/ui";
@@ -6,36 +7,35 @@ import { Avatar, Badge, Choices, Pager, Records, u } from "./common";
 import { roles, type RoleFilter } from "./model";
 import { useUsers } from "./runtime";
 
-const names = {
-  all: "همه",
-  customer: "مشتری",
-  courier: "پیک",
-  vendor: "فروشنده",
-};
-function roleName(value: string) {
-  const key = roles.find((role) => role !== "all" && role === value);
-  return key ? names[key] : value || "نامشخص";
-}
 export function Users({ userId, top }: { userId: string; top: () => void }) {
+  const { copy } = useLanguage();
+  function roleName(value: string) {
+    const key = roles.find((role) => role !== "all" && role === value);
+    return key
+      ? copy[key]
+      : value === "support"
+        ? copy.support
+        : value || copy.unknown;
+  }
   const [role, setRole] = useState<RoleFilter>("all");
   const [page, setPage] = useState(1);
   const { query, offline } = useUsers(userId, page, role);
   return (
     <>
       <View>
-        <Label style={s.title}>کاربران</Label>
-        <Label style={s.small}>فهرست کاربران بازارک</Label>
+        <Label style={s.title}>{copy.users}</Label>
+        <Label style={s.small}>{copy.bazaarakUsers}</Label>
       </View>
       <Choices
         options={roles}
         selected={role}
-        label={(r) => names[r]}
+        label={(r) => copy[r]}
         change={(r) => {
           setRole(r);
           setPage(1);
         }}
       />
-      <Records offline={offline} query={query} empty="کاربری در این صفحه نیست">
+      <Records offline={offline} query={query} empty={copy.noUsers}>
         {(rows) => (
           <View style={[styles.card, u.list]}>
             {rows.map((row, i) => (

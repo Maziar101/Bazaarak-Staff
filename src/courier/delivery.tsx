@@ -1,3 +1,5 @@
+import { useLanguage } from "@/i18n/provider";
+import type { Message } from "@/i18n/messages";
 import { PagedRows } from "@/components/paged-rows";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -7,15 +9,16 @@ import { lightColors as colors } from "@/theme/colors";
 import { filters, stages, nextStage, type Filter, type Leg } from "./model";
 import { useCourier, useHistory, failure } from "./runtime";
 import { DeliveryMap } from "./map";
-import { ActionButton, digits, Notice, s, Summary } from "./shared";
+import { ActionButton, Notice, s, Summary } from "./shared";
 
 const filterLabels = {
-  all: "همه",
-  active: "فعال",
-  completed: "تکمیل‌شده",
-  cancelled: "لغوشده",
-};
+  all: "all",
+  active: "active",
+  completed: "completed",
+  cancelled: "cancelled",
+} as const;
 export function History({ open }: { open: () => void }) {
+  const { copy, digits } = useLanguage();
   const [filter, select] = useState<Filter>("all");
   const { offline, mission } = useCourier();
   const history = useHistory(filter);
@@ -23,12 +26,15 @@ export function History({ open }: { open: () => void }) {
   return (
     <>
       <View>
-        <Label style={s.title}>سفارش‌های من</Label>
+        <Label style={s.title}>{copy.myOrders}</Label>
         {stats && (
           <Label style={s.small}>
             {[
-              stats.total != null && digits(stats.total) + " سفارش",
-              stats.completed != null && digits(stats.completed) + " تکمیل‌شده",
+              stats.total != null &&
+                digits(stats.total) +
+                  (stats.total === 1 ? copy.singleOrder : copy.orderCount),
+              stats.completed != null &&
+                digits(stats.completed) + copy.completeCount,
             ]
               .filter(Boolean)
               .join("  ·  ")}
@@ -45,7 +51,7 @@ export function History({ open }: { open: () => void }) {
             onPress={() => select(key)}
           >
             <Label style={[s.small, key === filter && s.strong]}>
-              {filterLabels[key]}
+              {copy[filterLabels[key]]}
             </Label>
           </Pressable>
         ))}
@@ -53,20 +59,20 @@ export function History({ open }: { open: () => void }) {
       {offline ? (
         <Notice
           icon="Globe"
-          title="اتصال اینترنت قطع است"
-          hint="پس از اتصال، سفارش‌ها به‌روز می‌شوند."
+          title={copy.disconnected}
+          hint={copy.refreshOrders}
         />
       ) : history.isError ? (
         <Notice
           icon="Package"
-          title="سفارش‌ها دریافت نشد"
-          hint={failure(history.error)}
+          title={copy.ordersError}
+          hint={copy[failure(history.error)]}
           retry={() => void history.refetch()}
         />
       ) : !history.data ? (
-        <Notice loading title="در حال دریافت سفارش‌ها…" />
+        <Notice loading title={copy.loadingOrders} />
       ) : history.data.orders.length === 0 ? (
-        <Notice icon="Package" title="سفارشی در این بخش نیست" />
+        <Notice icon="Package" title={copy.emptyOrders} />
       ) : (
         <PagedRows key={filter} rows={history.data.orders}>
           {(rows) => (
@@ -83,7 +89,7 @@ export function History({ open }: { open: () => void }) {
                   >
                     <Summary leg={leg} history />
                     {active && (
-                      <Label style={styles.link}>مشاهده ارسال فعال</Label>
+                      <Label style={styles.link}>{copy.viewDelivery}</Label>
                     )}
                   </Pressable>
                 );
@@ -95,18 +101,19 @@ export function History({ open }: { open: () => void }) {
     </>
   );
 }
-const labels = ["دریافت از فروشگاه", "شروع حرکت به مقصد", "تحویل به مشتری"];
+const labels: Message[] = ["pickup", "startDelivery", "deliver"];
 export function Steps({ leg }: { leg?: Leg }) {
+  const { copy, digits } = useLanguage();
   const current = leg ? stages.findIndex((stage) => stage === leg.status) : -1;
   return (
     <>
-      <Label style={s.section}>مراحل ارسال</Label>
+      <Label style={s.section}>{copy.deliverySteps}</Label>
       <View style={styles.card}>
         {labels.map((label, i) => {
           const done = current > i;
           const next = i === current && nextStage(leg!.status, leg!.nextStatus);
           return (
-            <View style={s.row} key={label}>
+            <View style={s.row} key={copy[label]}>
               <View
                 style={[
                   local.step,
@@ -136,12 +143,12 @@ export function Steps({ leg }: { leg?: Leg }) {
                   done || next ? s.strong : { color: colors.muted },
                 ]}
               >
-                {label}
+                {copy[label]}
               </Label>
               {done ? (
-                <Label style={[s.badge, local.success]}>انجام شد</Label>
+                <Label style={[s.badge, local.success]}>{copy.done}</Label>
               ) : next ? (
-                <Label style={[s.badge, local.next]}>مرحله بعد</Label>
+                <Label style={[s.badge, local.next]}>{copy.nextStep}</Label>
               ) : null}
             </View>
           );
@@ -152,6 +159,7 @@ export function Steps({ leg }: { leg?: Leg }) {
 }
 
 export function Delivery({ leg }: { leg: Leg }) {
+  const { copy } = useLanguage();
   const { act, canAct, busy } = useCourier();
   const [confirm, setConfirm] = useState(false);
   const next = nextStage(leg.status, leg.nextStatus);
@@ -166,10 +174,10 @@ export function Delivery({ leg }: { leg: Leg }) {
       {next && canAct ? (
         confirm && next === "delivered" ? (
           <View style={styles.card}>
-            <Label style={s.strong}>سفارش را به مشتری تحویل دادید؟</Label>
+            <Label style={s.strong}>{copy.deliveryPrompt}</Label>
             <View style={s.row}>
               <ActionButton
-                label="تأیید تحویل"
+                label={copy.confirmDelivery}
                 primary
                 disabled={busy}
                 onPress={() => {
@@ -178,7 +186,7 @@ export function Delivery({ leg }: { leg: Leg }) {
                 }}
               />
               <ActionButton
-                label="بازگشت"
+                label={copy.back}
                 disabled={busy}
                 onPress={() => setConfirm(false)}
               />
@@ -186,7 +194,7 @@ export function Delivery({ leg }: { leg: Leg }) {
           </View>
         ) : (
           <Primary
-            label={labels[current]}
+            label={copy[labels[current]]}
             onPress={() =>
               next === "delivered"
                 ? setConfirm(true)
@@ -197,9 +205,7 @@ export function Delivery({ leg }: { leg: Leg }) {
       ) : (
         !next && (
           <Label style={styles.subtitle}>
-            {leg.status === "delivered"
-              ? "تحویل ثبت شد."
-              : "مرحله بعدی قابل تأیید نیست."}
+            {leg.status === "delivered" ? copy.deliverySaved : copy.stepUnknown}
           </Label>
         )
       )}
