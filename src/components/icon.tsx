@@ -3,6 +3,8 @@ import { SvgXml } from "react-native-svg";
 import { lightColors as colors } from "@/theme/colors";
 
 const shapes = {
+  Search:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>',
   Phone:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 3h4l2 5-2 2c1 3 3 5 6 6l2-2 5 2v4q0 2-3 1C10 20 4 14 3 6q-1-3 1-3z"/></svg>',
   Bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 6-3 6-3 9h18c0-3-3-3-3-9M10 21h4"/></svg>',

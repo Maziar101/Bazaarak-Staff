@@ -1,4 +1,5 @@
 // Test the production web export in Chrome. All requests are intercepted locally.
+import { interceptSupport, checkSupport } from "./support-web.mjs";
 import { chromium } from "playwright-core";
 import { mkdir, readFile } from "node:fs/promises";
 import { resolve, sep } from "node:path";
@@ -49,6 +50,8 @@ const nowPlus = (seconds) =>
 await page.route("**/*", async (route) => {
   const req = route.request(),
     url = new URL(req.url());
+  if (req.url().startsWith("https://bazaarak.de/api/support/"))
+    return interceptSupport(route, role, origin, errors);
   if (url.origin === origin) {
     const file = resolve(
       root,
@@ -211,7 +214,7 @@ try {
     await submit();
     await page.waitForURL(origin + "/" + role);
     await page
-      .getByText(role === "courier" ? "سلام، امیر" : "ورود موفق")
+      .getByText(role === "courier" ? "سلام، امیر" : "سلام، نازنین")
       .waitFor();
     assert.match(
       await font(page.getByText("خانه", { exact: true })),
@@ -324,6 +327,8 @@ try {
         ),
       );
       await page.setViewportSize({ width: 390, height: 844 });
+    } else {
+      await checkSupport(page, shot);
     }
     assert.equal(
       await page.evaluate(() =>
@@ -408,7 +413,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Web checks passed for authentication, courier requests, retry, polling, offline pause, reconnect, history filters, delivery, earnings periods, inbox controls, edit payloads, navigation and narrow viewport",
+    "Web checks passed for authentication, courier requests, retry, polling, offline pause, reconnect, history filters, delivery, earnings periods, inbox controls, edit payloads, support orders, role filters, ticket locks, navigation and narrow viewport",
   );
 } catch (e) {
   console.error(

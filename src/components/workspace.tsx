@@ -1,3 +1,8 @@
+import { useRef, type ComponentRef } from "react";
+import { Orders } from "@/support/orders";
+import { Users } from "@/support/users";
+import { Avatar } from "@/support/common";
+import { Tickets } from "@/support/tickets";
 import { Profile, EditForm } from "@/courier/account/profile";
 import { Bell, Inbox } from "@/courier/account/inbox";
 import { CourierWorkspace, type Tab } from "@/courier/workspace";
@@ -11,20 +16,21 @@ import { type Role, type Staff } from "@/auth/auth-api";
 import { useSession, logout } from "@/providers/app-providers";
 import { layout, lightColors as colors } from "@/theme/tokens";
 import { surfaceShadow } from "@/theme/surface-shadow";
-import { Artwork, Brand, Hero, Label, Primary, styles } from "./ui";
+import { Brand, Label, Primary, styles } from "./ui";
 import { Icon, type IconName } from "./icon";
 
 const roles = { courier: "پیک", support: "پشتیبانی" };
-const features: Record<Role, [IconName, string][]> = {
+type StaffTab = Tab | "users" | "tickets";
+const features: Record<Role, [IconName, string, StaffTab][]> = {
   courier: [
-    ["Radar", "پیشنهادها"],
-    ["Package", "سفارش‌ها"],
-    ["Wallet", "درآمد"],
+    ["Radar", "پیشنهادها", "offers"],
+    ["Package", "سفارش‌ها", "orders"],
+    ["Wallet", "درآمد", "income"],
   ],
   support: [
-    ["Package", "سفارش‌ها"],
-    ["Users", "کاربران"],
-    ["MessageCircle", "تیکت‌ها"],
+    ["Package", "سفارش‌ها", "orders"],
+    ["Users", "کاربران", "users"],
+    ["MessageCircle", "تیکت‌ها", "tickets"],
   ],
 };
 
@@ -35,14 +41,14 @@ function Navigation({
 }: {
   role: Role;
   account: boolean;
-  tab: Tab;
+  tab: StaffTab;
 }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const items: [IconName, string][] = [
-    ["House", "خانه"],
+  const items: [IconName, string, StaffTab][] = [
+    ["House", "خانه", "home"],
     ...features[role],
-    ["UserRound", "حساب"],
+    ["UserRound", "حساب", "home"],
   ];
   return (
     <View
@@ -56,32 +62,18 @@ function Navigation({
         },
       ]}
     >
-      {items.map(([name, label]) => {
+      {items.map(([name, label, target]) => {
         const isAccount = name === "UserRound";
-        const target =
-          name === "Wallet"
-            ? "income"
-            : name === "Radar"
-              ? "offers"
-              : name === "Package"
-                ? "orders"
-                : "home";
-        const available =
-          isAccount ||
-          name === "House" ||
-          (role === "courier" && target !== "home");
-        const selected =
-          available &&
-          (account
-            ? isAccount
-            : !isAccount && target === (tab === "active" ? "orders" : tab));
+        const selected = account
+          ? isAccount
+          : !isAccount && target === (tab === "active" ? "orders" : tab);
         return (
           <Pressable
             key={name}
             accessibilityRole="tab"
             accessibilityLabel={label}
-            accessibilityState={{ selected, disabled: !available }}
-            disabled={!available || (selected && tab !== "active")}
+            accessibilityState={{ selected }}
+            disabled={selected && tab !== "active"}
             onPress={() =>
               router.replace(
                 isAccount
@@ -90,7 +82,9 @@ function Navigation({
                     ? target === "home"
                       ? "/courier"
                       : { pathname: "/courier", params: { tab: target } }
-                    : "/support",
+                    : target === "home"
+                      ? "/support"
+                      : { pathname: "/support", params: { tab: target } },
               )
             }
             style={[s.tab, selected && { flex: 1.35 }]}
@@ -99,13 +93,7 @@ function Navigation({
               <Icon
                 name={name}
                 size={17}
-                color={
-                  selected
-                    ? colors.text
-                    : available
-                      ? colors.tabBarInactive
-                      : "#b9b8c2"
-                }
+                color={selected ? colors.text : colors.tabBarInactive}
               />
               {selected && <Label style={s.tabLabel}>{label}</Label>}
             </View>
@@ -113,54 +101,6 @@ function Navigation({
         );
       })}
     </View>
-  );
-}
-
-function Home({ user }: { user: Staff }) {
-  return (
-    <>
-      <Hero>
-        <View
-          style={{
-            flex: 1,
-            paddingHorizontal: 16,
-            paddingVertical: 20,
-            gap: 5,
-          }}
-        >
-          <Label style={s.meta}>میز پشتیبانی</Label>
-          <Label
-            numberOfLines={2}
-            style={[styles.title, { textAlign: "right" }]}
-          >
-            {user.name ? "سلام، " + user.name.split(/\s+/)[0] : "خوش آمدید"}
-          </Label>
-          <View style={s.confirmed}>
-            <Icon name="ShieldCheck" color={colors.success} size={16} />
-            <Label style={{ fontSize: 12, color: colors.success }}>
-              ورود موفق
-            </Label>
-          </View>
-        </View>
-        <Artwork type={user.role} />
-      </Hero>
-      <Label style={s.section}>بخش‌های پشتیبانی</Label>
-      <View style={[styles.card, { gap: 0, paddingVertical: 4 }]}>
-        {features[user.role].map(([icon, label], i) => (
-          <View key={icon} style={[s.feature, i > 0 && s.rule]}>
-            <View style={s.tile}>
-              <Icon name={icon} size={20} />
-            </View>
-            <Label style={s.label}>{label}</Label>
-            <Label style={s.meta}>غیرفعال</Label>
-            <Icon name="Lock" size={15} color={colors.muted} />
-          </View>
-        ))}
-      </View>
-      <Label style={[s.meta, { textAlign: "center" }]}>
-        در این نسخه فقط ورود و مدیریت نشست فعال است.
-      </Label>
-    </>
   );
 }
 
@@ -195,10 +135,17 @@ function Account({ user }: { user: Staff }) {
 export function Workspace({ route }: { route: Role | "account" }) {
   const state = useSession();
   const router = useRouter();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const top = () => scroll.current?.scrollTo({ y: 0, animated: false });
   const { tab: param, view } = useLocalSearchParams<{
     tab?: string;
     view?: string;
   }>();
+  const supportTab =
+    route === "support" &&
+    (param === "orders" || param === "users" || param === "tickets")
+      ? param
+      : "home";
   const tab =
     route === "courier" &&
     (param === "income" ||
@@ -240,9 +187,16 @@ export function Workspace({ route }: { route: Role | "account" }) {
             <Bell open={() => router.setParams({ view: "inbox" })} />
           </>
         )}
+        {!courier && (
+          <>
+            <View style={{ flex: 1 }} />
+            <Avatar name={user.name} small />
+          </>
+        )}
       </View>
       <ScrollView
-        key={tab + (view || "")}
+        ref={scroll}
+        key={(courier ? tab : supportTab) + (view || "")}
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.page}
@@ -262,12 +216,25 @@ export function Workspace({ route }: { route: Role | "account" }) {
           <Account user={user} />
         ) : route === "courier" ? (
           <CourierWorkspace name={user.name} tab={tab} />
+        ) : supportTab === "users" ? (
+          <Users userId={user.id} top={top} />
+        ) : supportTab === "tickets" ? (
+          <Tickets />
         ) : (
-          <Home user={user} />
+          <Orders
+            user={user}
+            home={supportTab === "home"}
+            open={(tab) => router.setParams({ tab })}
+            top={top}
+          />
         )}
       </ScrollView>
       {main && (
-        <Navigation tab={tab} role={user.role} account={route === "account"} />
+        <Navigation
+          tab={courier ? tab : supportTab}
+          role={user.role}
+          account={route === "account"}
+        />
       )}
     </SafeAreaView>
   );
@@ -286,16 +253,6 @@ const s = StyleSheet.create({
     ...surfaceShadow("0 4px 11px rgba(17,24,39,0.04)"),
   },
   separator: { height: 16, width: 1, backgroundColor: colors.divider },
-  confirmed: {
-    flexDirection: "row",
-    gap: 5,
-    alignItems: "center",
-    alignSelf: "flex-start",
-    backgroundColor: colors.successBackground,
-    borderRadius: 18,
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-  },
   section: { fontSize: 18, fontWeight: "700", lineHeight: 30 },
   feature: {
     flexDirection: "row",
@@ -306,14 +263,6 @@ const s = StyleSheet.create({
   label: { fontSize: 14, fontWeight: "700", flex: 1 },
   meta: { fontSize: 12, color: colors.muted },
   rule: { borderTopColor: colors.border, borderTopWidth: 1 },
-  tile: {
-    width: 39,
-    height: 39,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.surfaceSecondary,
-    borderRadius: 20,
-  },
   avatar: {
     height: 58,
     width: 58,
