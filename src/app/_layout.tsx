@@ -12,6 +12,8 @@ import {
 import { Brand, Label, Primary, styles } from "@/components/ui";
 import { messages } from "@/auth/messages";
 
+import { CourierProvider } from "@/courier/runtime";
+
 function Routes() {
   const state = useSession();
   if (state.status === "checking") {
@@ -37,7 +39,7 @@ function Routes() {
     );
   }
   const role = state.status === "active" ? state.user.role : null;
-  return (
+  const routes = (
     <Stack
       screenOptions={{
         headerShown: false,
@@ -56,6 +58,13 @@ function Routes() {
         <Stack.Screen name="account" />
       </Stack.Protected>
     </Stack>
+  );
+  return state.status === "active" && role === "courier" ? (
+    <CourierProvider key={state.user.id} userId={state.user.id}>
+      {routes}
+    </CourierProvider>
+  ) : (
+    routes
   );
 }
 export default function RootLayout() {

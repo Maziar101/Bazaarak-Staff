@@ -1,4 +1,5 @@
-import { useRouter } from "expo-router";
+import { CourierWorkspace, type Tab } from "@/courier/workspace";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import {
   SafeAreaView,
@@ -25,7 +26,15 @@ const features: Record<Role, [IconName, string][]> = {
   ],
 };
 
-function Navigation({ role, account }: { role: Role; account: boolean }) {
+function Navigation({
+  role,
+  account,
+  tab,
+}: {
+  role: Role;
+  account: boolean;
+  tab: Tab;
+}) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const items: [IconName, string][] = [
@@ -47,21 +56,32 @@ function Navigation({ role, account }: { role: Role; account: boolean }) {
     >
       {items.map(([name, label]) => {
         const isAccount = name === "UserRound";
-        const available = isAccount || name === "House";
-        const selected = available && isAccount === account;
+        const target =
+          name === "Radar" ? "offers" : name === "Package" ? "orders" : "home";
+        const available =
+          isAccount ||
+          name === "House" ||
+          (role === "courier" && target !== "home");
+        const selected =
+          available &&
+          (account
+            ? isAccount
+            : !isAccount && target === (tab === "active" ? "orders" : tab));
         return (
           <Pressable
             key={name}
             accessibilityRole="tab"
             accessibilityLabel={label}
             accessibilityState={{ selected, disabled: !available }}
-            disabled={!available || selected}
+            disabled={!available || (selected && tab !== "active")}
             onPress={() =>
               router.replace(
                 isAccount
                   ? "/account"
                   : role === "courier"
-                    ? "/courier"
+                    ? target === "home"
+                      ? "/courier"
+                      : { pathname: "/courier", params: { tab: target } }
                     : "/support",
               )
             }
@@ -89,16 +109,18 @@ function Navigation({ role, account }: { role: Role; account: boolean }) {
 }
 
 function Home({ user }: { user: Staff }) {
-  const courier = user.role === "courier";
   return (
     <>
       <Hero>
         <View
-          style={{ flex: 1, paddingHorizontal: 16, paddingVertical: 20, gap: 5 }}
+          style={{
+            flex: 1,
+            paddingHorizontal: 16,
+            paddingVertical: 20,
+            gap: 5,
+          }}
         >
-          <Label style={s.meta}>
-            {courier ? "پیک بازارک" : "میز پشتیبانی"}
-          </Label>
+          <Label style={s.meta}>میز پشتیبانی</Label>
           <Label
             numberOfLines={2}
             style={[styles.title, { textAlign: "right" }]}
@@ -114,7 +136,7 @@ function Home({ user }: { user: Staff }) {
         </View>
         <Artwork type={user.role} />
       </Hero>
-      <Label style={s.section}>بخش‌های {courier ? "پیک" : "پشتیبانی"}</Label>
+      <Label style={s.section}>بخش‌های پشتیبانی</Label>
       <View style={[styles.card, { gap: 0, paddingVertical: 4 }]}>
         {features[user.role].map(([icon, label], i) => (
           <View key={icon} style={[s.feature, i > 0 && s.rule]}>
@@ -164,6 +186,12 @@ function Account({ user }: { user: Staff }) {
 
 export function Workspace({ route }: { route: Role | "account" }) {
   const state = useSession();
+  const { tab: param } = useLocalSearchParams<{ tab?: string }>();
+  const tab =
+    route === "courier" &&
+    (param === "active" || param === "orders" || param === "offers")
+      ? param
+      : "home";
   if (
     state.status !== "active" ||
     (route !== "account" && route !== state.user.role)
@@ -179,10 +207,16 @@ export function Workspace({ route }: { route: Role | "account" }) {
           {roles[user.role]}
         </Label>
       </View>
-      <ScrollView contentContainerStyle={styles.page}>
-        {route === "account" ? <Account user={user} /> : <Home user={user} />}
+      <ScrollView key={tab} contentContainerStyle={styles.page}>
+        {route === "account" ? (
+          <Account user={user} />
+        ) : route === "courier" ? (
+          <CourierWorkspace name={user.name} tab={tab} />
+        ) : (
+          <Home user={user} />
+        )}
       </ScrollView>
-      <Navigation role={user.role} account={route === "account"} />
+      <Navigation tab={tab} role={user.role} account={route === "account"} />
     </SafeAreaView>
   );
 }

@@ -26,6 +26,13 @@
       "expo-router",
       ["expo-splash-screen", { "image": "./assets/logo.png", "imageWidth": 76, "backgroundColor": "#ffffff" }],
       ["expo-localization", { "supportsRTL": false }],
+      ["expo-location", {
+        "locationWhenInUsePermission": "برای دریافت پیشنهادهای نزدیک و پیگیری ارسال، هنگام آنلاین بودن موقعیت شما ثبت می‌شود.",
+        "locationAlwaysAndWhenInUsePermission": false,
+        "locationAlwaysPermission": false,
+        "isAndroidBackgroundLocationEnabled": false,
+        "isIosBackgroundLocationEnabled": false
+      }],
       "expo-secure-store",
       "expo-image",
       "expo-status-bar"

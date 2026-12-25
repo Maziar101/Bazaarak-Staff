@@ -23,13 +23,22 @@ page.on("pageerror", (err) => {
   console.error(err.message);
 });
 page.on("console", (msg) => {
-  if (msg.type() === "error") console.error(msg.text().slice(0, 200));
+  if (
+    msg.type() === "error" &&
+    !msg.text().includes("ERR_INTERNET_DISCONNECTED")
+  )
+    console.error(msg.text().slice(0, 200));
 });
 page.setDefaultTimeout(9000);
 let role = "courier";
 let meCount = 0;
 const origin = "http://localhost:5174";
 const apiBase = "https://bazaarak.de/api/auth/";
+const reads = [];
+let release;
+const waiting = new Promise((resolve) => {
+  release = resolve;
+});
 const nowPlus = (seconds) =>
   new Date(Date.now() + seconds * 1000).toISOString();
 await page.route("**/*", async (route) => {
@@ -42,6 +51,17 @@ await page.route("**/*", async (route) => {
     );
     if (!file.startsWith(root + sep)) return route.abort();
     return route.fulfill({ path: file });
+  }
+  if (req.url().startsWith("https://bazaarak.de/api/courier/")) {
+    if (
+      role !== "courier" ||
+      req.method() !== "GET" ||
+      req.headers().authorization !== "Bearer fixture-access"
+    )
+      errors.push("unauthorized courier request");
+    reads.push(url.pathname + url.search);
+    await waiting;
+    return route.abort("internetdisconnected");
   }
   if (!req.url().startsWith(apiBase)) {
     errors.push("unexpected external request: " + url.origin);
@@ -103,6 +123,7 @@ async function submit() {
 }
 try {
   await readFile(resolve(root, "index.html"));
+  await page.clock.install();
   await page.goto(origin + "/support");
   await field.waitFor();
   await shot("01-login");
@@ -139,12 +160,74 @@ try {
   for (role of ["courier", "support"]) {
     await submit();
     await page.waitForURL(origin + "/" + role);
-    await page.getByText("ورود موفق").waitFor();
+    await page
+      .getByText(role === "courier" ? "سلام، امیر" : "ورود موفق")
+      .waitFor();
     assert.match(
       await font(page.getByText("خانه", { exact: true })),
       /IRANYekanX-Bold/,
     );
     await shot(role === "courier" ? "02-courier" : "03-support");
+    if (role === "courier") {
+      const tab = (name) => page.getByRole("tab", { name, exact: true });
+      await page.getByText("در حال بررسی وضعیت پیک…").waitFor();
+      assert.ok(
+        reads.includes("/api/courier/dashboard") &&
+          reads.includes("/api/courier/profile"),
+      );
+      assert.ok(await tab("درآمد").isDisabled());
+      release();
+      await button("تلاش دوباره").waitFor();
+      await shot("06-dashboard-unavailable");
+      const baseline = reads.length;
+      await page.clock.fastForward(30_000);
+      assert.equal(reads.length, baseline);
+      const automatic = page.waitForEvent("requestfailed", (req) =>
+        req.url().endsWith("/api/courier/dashboard"),
+      );
+      await page.clock.fastForward(16_000);
+      await automatic;
+      assert.equal(reads.length, baseline + 1);
+      const before = reads.length;
+      await button("تلاش دوباره").click();
+      await tab("پیشنهادها").click();
+      await page.waitForURL(/tab=offers/);
+      assert.ok(reads.length > before);
+      await page.context().setOffline(true);
+      await page.getByText("اتصال اینترنت قطع است").waitFor();
+      await shot("07-offers-offline");
+      const paused = reads.length;
+      await page.clock.fastForward(65_000);
+      assert.equal(reads.length, paused);
+      const reconnect = page.waitForRequest("**/api/courier/dashboard");
+      await page.context().setOffline(false);
+      await reconnect;
+      await tab("سفارش‌ها").click();
+      await button("تکمیل‌شده").click();
+      await page.getByText("سفارش‌ها دریافت نشد").waitFor();
+      await shot("08-orders-filter");
+      await button("لغوشده").click();
+      await page.getByText("سفارش‌ها دریافت نشد").waitFor();
+      await button("فعال").click();
+      await page.getByText("سفارش‌ها دریافت نشد").waitFor();
+      for (const filter of ["all", "active", "completed", "cancelled"])
+        assert.ok(reads.includes("/api/courier/orders?filter=" + filter));
+      await page.evaluate(() => {
+        history.pushState(history.state, "", "/courier?tab=active");
+        window.dispatchEvent(
+          new PopStateEvent("popstate", { state: history.state }),
+        );
+      });
+      await page.getByText("مراحل ارسال").waitFor();
+      await shot("09-active-unavailable");
+      await page.setViewportSize({ width: 320, height: 640 });
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      await page.setViewportSize({ width: 390, height: 844 });
+    }
     assert.equal(
       await page.evaluate(() =>
         [localStorage, sessionStorage].some((s) =>
@@ -188,7 +271,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Web smoke passed: both protected entry points, recovery, both roles, account, logout, denial, narrow viewport",
+    "Web checks passed for authentication, courier requests, retry, polling, offline pause, reconnect, history filters, unavailable delivery, navigation and narrow viewport",
   );
 } catch (e) {
   console.error(
