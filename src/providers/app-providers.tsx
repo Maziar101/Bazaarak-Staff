@@ -1,12 +1,25 @@
-import { useEffect, useSyncExternalStore, type PropsWithChildren } from "react";
-import { AppState } from "react-native";
+import {
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+  type PropsWithChildren,
+} from "react";
+import { Connection, useDeviceState } from "./connection";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { LocaleProvider } from "expo-router";
 import { createSession } from "@/auth/session";
 import { vault } from "@/auth/token-storage";
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: false } },
+  defaultOptions: {
+    queries: {
+      retry: false,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+      networkMode: "always",
+      gcTime: 30_000,
+    },
+  },
 });
 const session = createSession(vault);
 export function useSession() {
@@ -24,29 +37,45 @@ export const logout = session.logout;
 
 export function AppProviders({ children }: PropsWithChildren) {
   const state = useSession();
+  const connection = useDeviceState();
+  const { active, connected } = connection;
+  const resume = useRef(false);
   useEffect(() => {
     void session.restore();
-    const listener = AppState.addEventListener("change", (value) => {
-      if (value === "active" && session.snapshot().status === "active")
-        void session.restore();
-    });
-    return () => listener.remove();
   }, []);
   useEffect(() => {
+    // One lifecycle for both roles, including the public map configuration.
+    if (!active || connected === false) void queryClient.cancelQueries();
+  }, [active, connected]);
+  useEffect(() => {
     if (state.status !== "active") {
+      resume.current = false;
       queryClient.clear();
       return;
     }
-    const timer = setTimeout(
-      () => void session.restore(),
-      Math.max(0, state.checkAt - Date.now()),
-    );
+    if (!active) {
+      resume.current = true;
+      return;
+    }
+    if (!connected) {
+      const expiry = setTimeout(
+        () => session.expireOffline(),
+        Math.max(0, state.expiresAt - Date.now()),
+      );
+      return () => clearTimeout(expiry);
+    }
+    const due = resume.current ? 0 : Math.max(0, state.checkAt - Date.now());
+    resume.current = false;
+    const timer = setTimeout(() => void session.restore(), due);
     return () => clearTimeout(timer);
-  }, [state]);
-
+  }, [state, active, connected]);
   return (
     <LocaleProvider direction="rtl">
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      <Connection.Provider value={connection}>
+        <QueryClientProvider client={queryClient}>
+          {children}
+        </QueryClientProvider>
+      </Connection.Provider>
     </LocaleProvider>
   );
 }

@@ -99,6 +99,7 @@ export function layoutTiles(
           .replaceAll("{x}", String((i + count) % count))
           .replaceAll("{y}", String(j));
         tiles.push({
+          key: [template, z, i, j].join("|"),
           uri: new URL(url, apiConfig.baseUrl).href,
           left: Math.round(i * size - left),
           top: Math.round(j * size - top),

@@ -1,11 +1,7 @@
+import { interval } from "../src/api/polling.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  interval,
-  matches,
-  normalize,
-  supportApi,
-} from "../src/support/model.ts";
+import { matches, normalize, supportApi } from "../src/support/model.ts";
 import { StaffError } from "../src/api/http.ts";
 const signal = new AbortController().signal;
 

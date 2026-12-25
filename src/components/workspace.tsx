@@ -1,3 +1,4 @@
+import { ScrollToTop } from "./paged-rows";
 import { useRef, type ComponentRef } from "react";
 import { Orders } from "@/support/orders";
 import { Users } from "@/support/users";
@@ -74,19 +75,18 @@ function Navigation({
             accessibilityLabel={label}
             accessibilityState={{ selected }}
             disabled={selected && tab !== "active"}
-            onPress={() =>
-              router.replace(
-                isAccount
-                  ? "/account"
-                  : role === "courier"
-                    ? target === "home"
-                      ? "/courier"
-                      : { pathname: "/courier", params: { tab: target } }
-                    : target === "home"
-                      ? "/support"
-                      : { pathname: "/support", params: { tab: target } },
-              )
-            }
+            onPress={() => {
+              if (isAccount) router.replace("/account");
+              else if (!account) router.setParams({ tab: target });
+              else {
+                const pathname = role === "courier" ? "/courier" : "/support";
+                router.replace(
+                  target === "home"
+                    ? pathname
+                    : { pathname, params: { tab: target } },
+                );
+              }
+            }}
             style={[s.tab, selected && { flex: 1.35 }]}
           >
             <View style={[s.tabContent, selected && s.selected]}>
@@ -194,41 +194,43 @@ export function Workspace({ route }: { route: Role | "account" }) {
           </>
         )}
       </View>
-      <ScrollView
-        ref={scroll}
-        key={(courier ? tab : supportTab) + (view || "")}
-        automaticallyAdjustKeyboardInsets
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.page}
-      >
-        {inbox ? (
-          <Inbox close={close} />
-        ) : route === "account" && courier ? (
-          editor ? (
-            <EditForm editor={editor} close={close} />
+      <ScrollToTop.Provider value={top}>
+        <ScrollView
+          ref={scroll}
+          key={(courier ? tab : supportTab) + (view || "")}
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.page}
+        >
+          {inbox ? (
+            <Inbox close={close} />
+          ) : route === "account" && courier ? (
+            editor ? (
+              <EditForm editor={editor} close={close} />
+            ) : (
+              <Profile
+                name={user.name}
+                edit={(view) => router.setParams({ view })}
+              />
+            )
+          ) : route === "account" ? (
+            <Account user={user} />
+          ) : route === "courier" ? (
+            <CourierWorkspace name={user.name} tab={tab} />
+          ) : supportTab === "users" ? (
+            <Users userId={user.id} top={top} />
+          ) : supportTab === "tickets" ? (
+            <Tickets />
           ) : (
-            <Profile
-              name={user.name}
-              edit={(view) => router.setParams({ view })}
+            <Orders
+              user={user}
+              home={supportTab === "home"}
+              open={(tab) => router.setParams({ tab })}
+              top={top}
             />
-          )
-        ) : route === "account" ? (
-          <Account user={user} />
-        ) : route === "courier" ? (
-          <CourierWorkspace name={user.name} tab={tab} />
-        ) : supportTab === "users" ? (
-          <Users userId={user.id} top={top} />
-        ) : supportTab === "tickets" ? (
-          <Tickets />
-        ) : (
-          <Orders
-            user={user}
-            home={supportTab === "home"}
-            open={(tab) => router.setParams({ tab })}
-            top={top}
-          />
-        )}
-      </ScrollView>
+          )}
+        </ScrollView>
+      </ScrollToTop.Provider>
       {main && (
         <Navigation
           tab={courier ? tab : supportTab}

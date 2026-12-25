@@ -1,10 +1,36 @@
 import { useEffect, useState } from "react";
+import { Platform } from "react-native";
+import { singleFix, trackingDelay } from "./tracking";
 import * as Location from "expo-location";
 import { point, type Point } from "./model";
 
 export async function permission() {
   const permission = await Location.requestForegroundPermissionsAsync();
   return permission.granted && (await Location.hasServicesEnabledAsync());
+}
+
+function acquire(signal: AbortSignal) {
+  return singleFix<
+    Pick<Location.LocationObject, "timestamp" | "mocked"> & { coords: Point }
+  >(async (receive, failed) => {
+    if (Platform.OS === "web") {
+      // Use the browser's own watch ID for cancellation.
+      const id = navigator.geolocation.watchPosition(receive, failed, {
+        enableHighAccuracy: false,
+        maximumAge: 0,
+        timeout: 30_000,
+      });
+      return { remove: () => navigator.geolocation.clearWatch(id) };
+    }
+    return Location.watchPositionAsync(
+      {
+        accuracy: Location.Accuracy.Balanced,
+        mayShowUserSettingsDialog: false,
+      },
+      receive,
+      failed,
+    );
+  }, signal);
 }
 
 type Send = (fix: Point, signal: AbortSignal) => Promise<void>;
@@ -19,7 +45,7 @@ export function useTracking(enabled: boolean, upload: Send) {
     const { signal } = controller;
     let timer: ReturnType<typeof setTimeout>;
     let expiry: ReturnType<typeof setTimeout>;
-    let delayed: ReturnType<typeof setTimeout>;
+
     async function tick() {
       let issue: Tracking["issue"] = "permission";
       let interval = 15_000;
@@ -34,14 +60,7 @@ export function useTracking(enabled: boolean, upload: Send) {
         }
         if (signal.aborted) return;
         issue = "position";
-        // The system can take an unbounded time to acquire a fix.
-        // Let the user retry if the location provider stalls.
-        delayed = setTimeout(() => {
-          if (!signal.aborted) set({ issue: "position" });
-        }, 30_000);
-        const sample = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.Balanced,
-        }).finally(() => clearTimeout(delayed));
+        const sample = await acquire(signal);
         if (signal.aborted) return;
         const fix = point(sample.coords.latitude, sample.coords.longitude);
         if (
@@ -58,14 +77,21 @@ export function useTracking(enabled: boolean, upload: Send) {
           set({ issue: "position" });
         } else {
           clearTimeout(expiry);
-          set({ fix });
+          set((previous) =>
+            previous.fix?.latitude === fix.latitude &&
+            previous.fix.longitude === fix.longitude
+              ? previous
+              : { fix },
+          );
           expiry = setTimeout(() => set({ issue: "position" }), remaining);
         }
-      } catch {
-        interval = 45_000;
+      } catch (error) {
+        if (signal.aborted) return;
+        const delay = trackingDelay(error);
         clearTimeout(expiry);
         if (!signal.aborted) set({ issue });
-        if (issue === "permission") return;
+        if (issue === "permission" || !delay) return;
+        interval = delay;
       }
       if (!signal.aborted) timer = setTimeout(tick, interval);
     }
@@ -73,7 +99,7 @@ export function useTracking(enabled: boolean, upload: Send) {
     return () => {
       controller.abort();
       clearTimeout(timer);
-      clearTimeout(delayed);
+
       clearTimeout(expiry);
       set({});
     };

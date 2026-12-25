@@ -1,3 +1,4 @@
+import { PagedRows } from "@/components/paged-rows";
 import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, Switch, View } from "react-native";
 import { Artwork, Hero, Label, styles } from "@/components/ui";
@@ -198,10 +199,12 @@ function Offers({
                 title="فعلاً پیشنهادی نیست"
                 hint="این بخش به‌صورت خودکار به‌روز می‌شود."
               />
+            ) : preview ? (
+              <Offer leg={offers[0]} />
             ) : (
-              (preview ? offers.slice(0, 1) : offers).map((leg) => (
-                <Offer key={leg.id} leg={leg} />
-              ))
+              <PagedRows rows={offers}>
+                {(rows) => rows.map((leg) => <Offer key={leg.id} leg={leg} />)}
+              </PagedRows>
             )}
           </>
         )}
@@ -238,8 +241,8 @@ function Gate({ children }: { children: React.ReactNode }) {
   return children;
 }
 function Tracking() {
-  const { tracking, confirmed, online, busy } = useCourier();
-  if (busy || !confirmed || !online || tracking.fix) return null;
+  const { tracking, track } = useCourier();
+  if (!track || tracking.fix) return null;
   if (!tracking.issue)
     return <Label style={styles.subtitle}>در حال دریافت موقعیت مکانی…</Label>;
   const label = {
@@ -250,11 +253,19 @@ function Tracking() {
   return <Notice title={label} retry={tracking.retry} />;
 }
 
-export function CourierWorkspace({ tab, name }: { tab: Tab; name: string }) {
+type WorkspaceProps = { tab: Tab; name: string };
+export function CourierWorkspace(props: WorkspaceProps) {
+  return props.tab === "income" ? (
+    <Earnings />
+  ) : (
+    <DeliveryWorkspace {...props} />
+  );
+}
+function DeliveryWorkspace({ tab, name }: WorkspaceProps) {
   const router = useRouter();
   const { mission, busy, warning, verified, details } = useCourier();
   const open = (tab: Tab) => router.setParams({ tab });
-  if (tab === "income") return <Earnings />;
+
   if (tab === "orders") return <History open={() => open("active")} />;
   return (
     <>

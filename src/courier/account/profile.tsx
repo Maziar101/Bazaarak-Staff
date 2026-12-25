@@ -12,7 +12,7 @@ import { Hero, Label, styles } from "@/components/ui";
 import { lightColors as colors } from "@/theme/colors";
 import { fontFamily } from "@/theme/tokens";
 import { persianStyle } from "@/theme/persian";
-import { useCourier, failure } from "../runtime";
+import { useAccount, failure } from "../runtime";
 import { digits, s } from "../shared";
 import {
   changes,
@@ -114,7 +114,7 @@ function Edit({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 function ProfileNotice() {
-  const { offline, profileError, details, reloadProfile } = useCourier();
+  const { offline, profileError, details, reloadProfile } = useAccount();
   if (offline)
     return (
       <Label style={styles.error}>
@@ -144,7 +144,7 @@ export function Profile({
   name: string;
   edit: (editor: Editor) => void;
 }) {
-  const { details: p, profile } = useCourier();
+  const { details: p, profile } = useAccount();
   const title = p?.fullName || name || "پیک";
   const metrics = [
     ["تحویل موفق", p?.delivered],
@@ -257,7 +257,7 @@ export function EditForm({
   close: () => void;
 }) {
   const { details, profileError, ready, api, scope, reloadProfile } =
-    useCourier();
+    useAccount();
   const [draft, setDraft] = useState<Draft>({});
   const client = useQueryClient();
   const key = [...scope, "edit"];

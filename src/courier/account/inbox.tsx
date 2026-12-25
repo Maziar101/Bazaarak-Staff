@@ -9,18 +9,17 @@ import {
 import { Icon } from "@/components/icon";
 import { Label, styles } from "@/components/ui";
 import { lightColors as colors } from "@/theme/colors";
-import { useCourier, failure } from "../runtime";
+import { useAccount, failure } from "../runtime";
 import { digits, Notice, s } from "../shared";
 import { pageSize, type Decision } from "./contracts";
 
 function usePage(page: number, poll = false) {
-  const { scope, api, ready } = useCourier();
+  const { scope, api, ready } = useAccount();
   return useQuery({
     queryKey: [...scope, "notifications", page],
     queryFn: ({ signal }) => api.inbox(page, signal),
     enabled: ready,
-    networkMode: "always",
-    gcTime: 0,
+
     staleTime: 15_000,
     refetchInterval: (q) => (poll && !q.state.error ? 60_000 : false),
   });
@@ -71,7 +70,7 @@ function Link({
   );
 }
 export function Inbox({ close }: { close: () => void }) {
-  const { scope, ready, api, offline } = useCourier();
+  const { scope, ready, api, offline } = useAccount();
   const client = useQueryClient();
   const [page, setPage] = useState(1);
   const [confirm, setConfirm] = useState<string>();

@@ -31,6 +31,7 @@ export function DeliveryMap({
     queryKey: ["map", "config"],
     enabled: ready && pins.length > 0,
     staleTime: 3_600_000,
+    gcTime: 3_600_000,
     queryFn: async ({ signal }) =>
       configSchema.parse(await request("map/config", { signal })),
   });
@@ -55,7 +56,7 @@ export function DeliveryMap({
         <>
           {layout.tiles.map((t) => (
             <Image
-              key={[t.uri, t.left, t.top].join(":")}
+              key={t.key}
               source={{ uri: t.uri }}
               style={[s.tile, { start: t.left, top: t.top }]}
               onError={() => setAttempt((a) => (a === attempt ? a + 1 : a))}

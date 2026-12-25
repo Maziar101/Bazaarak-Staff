@@ -1,3 +1,4 @@
+import { PagedRows } from "@/components/paged-rows";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon } from "@/components/icon";
@@ -67,23 +68,29 @@ export function History({ open }: { open: () => void }) {
       ) : history.data.orders.length === 0 ? (
         <Notice icon="Package" title="سفارشی در این بخش نیست" />
       ) : (
-        <View style={[styles.card, { paddingVertical: 0, gap: 0 }]}>
-          {history.data.orders.map((leg, i) => {
-            const active = mission?.id === leg.id;
-            return (
-              <Pressable
-                key={leg.id}
-                disabled={!active}
-                onPress={open}
-                accessibilityRole={active ? "button" : undefined}
-                style={[{ paddingVertical: 14 }, i > 0 && local.border]}
-              >
-                <Summary leg={leg} history />
-                {active && <Label style={styles.link}>مشاهده ارسال فعال</Label>}
-              </Pressable>
-            );
-          })}
-        </View>
+        <PagedRows key={filter} rows={history.data.orders}>
+          {(rows) => (
+            <View style={[styles.card, { paddingVertical: 0, gap: 0 }]}>
+              {rows.map((leg, i) => {
+                const active = mission?.id === leg.id;
+                return (
+                  <Pressable
+                    key={leg.id}
+                    disabled={!active}
+                    onPress={open}
+                    accessibilityRole={active ? "button" : undefined}
+                    style={[{ paddingVertical: 14 }, i > 0 && local.border]}
+                  >
+                    <Summary leg={leg} history />
+                    {active && (
+                      <Label style={styles.link}>مشاهده ارسال فعال</Label>
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+        </PagedRows>
       )}
     </>
   );

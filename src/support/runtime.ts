@@ -1,17 +1,15 @@
-import { useEffect, useMemo } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { interval } from "@/api/polling";
+import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { supportRequest } from "@/providers/app-providers";
 import { useConnection } from "@/providers/connection";
-import { interval, supportApi, type RoleFilter } from "./model";
+import { supportApi, type RoleFilter } from "./model";
 
 function useSupport(userId: string) {
   const { active, connected } = useConnection();
   const enabled = active && connected === true;
-  const client = useQueryClient();
+
   const scope = useMemo(() => ["support", userId], [userId]);
-  useEffect(() => {
-    if (!enabled) void client.cancelQueries({ queryKey: scope });
-  }, [client, enabled, scope]);
   const api = useMemo(
     () => supportApi((path, options) => supportRequest(userId, path, options)),
     [userId],
@@ -22,11 +20,7 @@ function useSupport(userId: string) {
     offline: connected === false,
     options: {
       enabled,
-      networkMode: "always" as const,
-      retry: false,
-      gcTime: 0,
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
+      staleTime: 10_000,
     },
   };
 }

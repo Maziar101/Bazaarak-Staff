@@ -1,10 +1,11 @@
+import { PagedRows } from "@/components/paged-rows";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { Icon } from "@/components/icon";
 import { Label, styles } from "@/components/ui";
 import { lightColors as colors } from "@/theme/colors";
-import { useCourier, failure } from "../runtime";
+import { useAccount, failure } from "../runtime";
 import { digits, Notice, s } from "../shared";
 import type { Income, Period } from "./contracts";
 
@@ -71,53 +72,56 @@ function Transactions({ data }: { data: Income }) {
       <Notice icon="CreditCard" title="تراکنشی در این بازه ثبت نشده است" />
     );
   return (
-    <View style={[styles.card, { paddingVertical: 0, gap: 0 }]}>
-      {data.transactions.map((transaction, i) => (
-        <View
-          key={transaction.id || i}
-          style={[s.row, local.transaction, i > 0 && local.border]}
-        >
-          <View style={local.icon}>
-            <Icon name="CreditCard" color={colors.success} />
-          </View>
-          <View style={s.flex}>
-            <Label style={s.strong}>
-              {transaction.title ||
-                transaction.typeLabel ||
-                transaction.type ||
-                "تراکنش"}
-            </Label>
-            {!!transaction.description && (
-              <Label style={s.small}>{transaction.description}</Label>
-            )}
-            {!!(transaction.createdAt || transaction.date) && (
-              <Label style={s.small}>
-                {digits(transaction.createdAt || transaction.date)}
+    <PagedRows rows={data.transactions}>
+      {(rows) => (
+        <View style={[styles.card, { paddingVertical: 0, gap: 0 }]}>
+          {rows.map((transaction, i) => (
+            <View
+              key={transaction.id || i}
+              style={[s.row, local.transaction, i > 0 && local.border]}
+            >
+              <View style={local.icon}>
+                <Icon name="CreditCard" color={colors.success} />
+              </View>
+              <View style={s.flex}>
+                <Label style={s.strong}>
+                  {transaction.title ||
+                    transaction.typeLabel ||
+                    transaction.type ||
+                    "تراکنش"}
+                </Label>
+                {!!transaction.description && (
+                  <Label style={s.small}>{transaction.description}</Label>
+                )}
+                {!!(transaction.createdAt || transaction.date) && (
+                  <Label style={s.small}>
+                    {digits(transaction.createdAt || transaction.date)}
+                  </Label>
+                )}
+              </View>
+              <Label style={[s.strong, { maxWidth: "45%" }]}>
+                {amount(
+                  transaction.amount,
+                  transaction.currencyCode ||
+                    transaction.currency ||
+                    data.responseCurrency,
+                )}
               </Label>
-            )}
-          </View>
-          <Label style={[s.strong, { maxWidth: "45%" }]}>
-            {amount(
-              transaction.amount,
-              transaction.currencyCode ||
-                transaction.currency ||
-                data.responseCurrency,
-            )}
-          </Label>
+            </View>
+          ))}
         </View>
-      ))}
-    </View>
+      )}
+    </PagedRows>
   );
 }
 export function Earnings() {
   const [period, choose] = useState<Period>("7d");
-  const { api, ready, offline, scope } = useCourier();
+  const { api, ready, offline, scope } = useAccount();
   const query = useQuery({
     queryKey: [...scope, "income", period],
     queryFn: ({ signal }) => api.income(period, signal),
     enabled: ready,
-    networkMode: "always",
-    gcTime: 0,
+    staleTime: 15_000,
     refetchInterval: (q) => (q.state.error ? false : 60_000),
   });
   const data = query.isSuccess && !offline ? query.data : undefined;
@@ -200,7 +204,7 @@ export function Earnings() {
       ) : !data ? (
         <Notice loading title="در حال دریافت درآمد…" />
       ) : (
-        <Transactions data={data} />
+        <Transactions key={period} data={data} />
       )}
     </>
   );
