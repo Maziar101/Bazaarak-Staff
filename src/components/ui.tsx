@@ -74,7 +74,7 @@ export function Artwork({ type }: { type: "both" | "courier" | "support" }) {
       }}
     >
       <Image
-        source={require("../../assets/staff.png")}
+        source={require("../../assets/staff.webp")}
         contentFit="contain"
         style={{
           width: type === "both" ? "100%" : "200%",
