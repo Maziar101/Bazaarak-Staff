@@ -1,6 +1,13 @@
 import { buildApiUrl } from "../config/env.ts";
 
-export type Failure = "network" | "rejected" | "invalid" | "denied" | "expired" | "storage" | "limited";
+export type Failure =
+  | "network"
+  | "rejected"
+  | "invalid"
+  | "denied"
+  | "expired"
+  | "storage"
+  | "limited";
 
 export class StaffError extends Error {
   readonly code: Failure;
@@ -13,7 +20,10 @@ export class StaffError extends Error {
 type Request = { body: Record<string, string> } | { bearer: string };
 
 // Do not propagate response bodies or credentials into UI errors or logs.
-export async function request(path: string, options: Request): Promise<unknown> {
+export async function request(
+  path: string,
+  options: Request,
+): Promise<unknown> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15_000);
   try {
@@ -36,8 +46,11 @@ export async function request(path: string, options: Request): Promise<unknown> 
     if (response.status >= 500) throw new StaffError("network");
     if (!response.ok) throw new StaffError("rejected");
     const text = await response.text();
-    try { return JSON.parse(text); }
-    catch { throw new StaffError("invalid"); }
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new StaffError("invalid");
+    }
   } catch (error) {
     if (error instanceof StaffError) throw error;
     throw new StaffError("network");

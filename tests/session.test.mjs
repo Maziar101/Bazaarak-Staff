@@ -6,114 +6,245 @@ import { apiConfig } from "../src/config/env.ts";
 
 const expiry = (ms) => new Date(Date.now() + ms).toISOString();
 const tokens = (role = "courier", changes = {}) => ({
-  token: "test-access", refreshToken: "test-refresh",
-  accessTokenExpiresAt: expiry(600_000), refreshTokenExpiresAt: expiry(900_000),
-  role, userId: "staff-1", ...changes,
+  token: "test-access",
+  refreshToken: "test-refresh",
+  accessTokenExpiresAt: expiry(600_000),
+  refreshTokenExpiresAt: expiry(900_000),
+  role,
+  userId: "staff-1",
+  ...changes,
 });
 const profile = { id: "staff-1", role: "Courier", name: "امیر" };
 
 function fixture(t, responses, saved) {
   const calls = [];
-  let raw = saved === undefined ? null : JSON.stringify({origin: apiConfig.baseUrl, ...saved});
+  let raw =
+    saved === undefined
+      ? null
+      : JSON.stringify({ origin: apiConfig.baseUrl, ...saved });
   const vault = {
-    read: async () => raw, write: async v => { raw = v; }, clear: async () => { raw = null; },
+    read: async () => raw,
+    write: async (v) => {
+      raw = v;
+    },
+    clear: async () => {
+      raw = null;
+    },
   };
   t.mock.method(globalThis, "fetch", async (url, opts) => {
-    calls.push({url, ...opts});
+    calls.push({ url, ...opts });
     const result = responses.shift();
     if (typeof result === "function") return result();
     if (result == null) throw new Error("unavailable");
-    if (typeof result === "number") return new Response(null, {status: result});
+    if (typeof result === "number")
+      return new Response(null, { status: result });
     return Response.json(result);
   });
   return { session: createSession(vault), calls, vault, read: () => raw };
 }
 
 for (const role of ["courier", "support"]) {
-  test(role + " login validates /me, stores no password and signs out", async t => {
-    const {session, read, calls} = fixture(t,[tokens(role.toUpperCase()), {userId: "staff-1", userType: role}]);
-    await session.restore();
-    await session.login("  person  ", "fixture password");
-    assert.equal(session.snapshot().user.role, role);
-    assert.equal(JSON.parse(read()).role, role);
-    assert.equal(read().includes("fixture password"), false);
-    assert.equal(calls[0].url, apiConfig.apiBaseUrl + "/auth/login");
-    assert.deepEqual(JSON.parse(calls[0].body), {emailOrUsername:"person",password:"fixture password"});
-    assert.equal(calls[0].headers.Authorization, undefined);
-    assert.equal(calls[1].method,"GET");
-    assert.equal(calls[1].headers.Authorization,"Bearer test-access");
-    await session.logout();
-    assert.equal(read(), null);
-    assert.equal(session.snapshot().status,"guest");
-  });
+  test(
+    role + " login validates /me, stores no password and signs out",
+    async (t) => {
+      const { session, read, calls } = fixture(t, [
+        tokens(role.toUpperCase()),
+        { userId: "staff-1", userType: role },
+      ]);
+      await session.restore();
+      await session.login("  person  ", "fixture password");
+      assert.equal(session.snapshot().user.role, role);
+      assert.equal(JSON.parse(read()).role, role);
+      assert.equal(read().includes("fixture password"), false);
+      assert.equal(calls[0].url, apiConfig.apiBaseUrl + "/auth/login");
+      assert.deepEqual(JSON.parse(calls[0].body), {
+        emailOrUsername: "person",
+        password: "fixture password",
+      });
+      assert.equal(calls[0].headers.Authorization, undefined);
+      assert.equal(calls[1].method, "GET");
+      assert.equal(calls[1].headers.Authorization, "Bearer test-access");
+      await session.logout();
+      assert.equal(read(), null);
+      assert.equal(session.snapshot().status, "guest");
+    },
+  );
 }
 test("closed role allowlist", () => {
-  for (const role of ["customer","admin","super_admin","marketer","vendor","courier.admin","support,courier","",null,undefined,["support"]]) {
+  for (const role of [
+    "customer",
+    "admin",
+    "super_admin",
+    "marketer",
+    "vendor",
+    "courier.admin",
+    "support,courier",
+    "",
+    null,
+    undefined,
+    ["support"],
+  ]) {
     assert.throws(() => staffRole(role), /denied/);
   }
 });
-test("no storage or /me for a rejected role", async t => {
-  const {session,read,calls}=fixture(t,[tokens("admin")]);
-  await session.restore(); await session.login("test","secret");
-  assert.equal(session.snapshot().error,"denied"); assert.equal(read(),null); assert.equal(calls.length,1);
+test("no storage or /me for a rejected role", async (t) => {
+  const { session, read, calls } = fixture(t, [tokens("admin")]);
+  await session.restore();
+  await session.login("test", "secret");
+  assert.equal(session.snapshot().error, "denied");
+  assert.equal(read(), null);
+  assert.equal(calls.length, 1);
 });
-for(const [label,me] of Object.entries({
-  roleChange:{...profile,role:"support"}, conflict:{...profile,userType:"customer"},
-  missing:{id:"staff-1"}, suspended:{...profile,isActive:false}, otherUser:{...profile,id:"other"}, forbidden:403,
-})) test("restore fails closed on "+label, async t=>{
-  const {session,read}=fixture(t,[me],tokens());
-  await session.restore(); assert.equal(session.snapshot().status,"guest"); assert.equal(read(),null);
+for (const [label, me] of Object.entries({
+  roleChange: { ...profile, role: "support" },
+  conflict: { ...profile, userType: "customer" },
+  missing: { id: "staff-1" },
+  suspended: { ...profile, isActive: false },
+  otherUser: { ...profile, id: "other" },
+  forbidden: 403,
+}))
+  test("restore fails closed on " + label, async (t) => {
+    const { session, read } = fixture(t, [me], tokens());
+    await session.restore();
+    assert.equal(session.snapshot().status, "guest");
+    assert.equal(read(), null);
+  });
+test("refresh rotation before restore and no concurrent refresh", async (t) => {
+  const { session, calls, read } = fixture(
+    t,
+    [tokens("courier", { token: "next", refreshToken: "second" }), profile],
+    tokens("courier", { accessTokenExpiresAt: expiry(-1) }),
+  );
+  await Promise.all([session.restore(), session.restore()]);
+  assert.equal(session.snapshot().status, "active");
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].url, apiConfig.apiBaseUrl + "/auth/refresh");
+  assert.equal(calls[0].headers.Authorization, undefined);
+  assert.deepEqual(JSON.parse(calls[0].body), { refreshToken: "test-refresh" });
+  assert.equal(calls[1].headers.Authorization, "Bearer next");
+  assert.equal(JSON.parse(read()).refreshToken, "second");
 });
-test("refresh rotation before restore and no concurrent refresh",async t=>{
-  const {session,calls,read}=fixture(t,[tokens("courier",{token:"next",refreshToken:"second"}),profile],tokens("courier",{accessTokenExpiresAt:expiry(-1)}));
-  await Promise.all([session.restore(),session.restore()]);
-  assert.equal(session.snapshot().status,"active");
-  assert.equal(calls.length,2); assert.equal(calls[0].url,apiConfig.apiBaseUrl+"/auth/refresh");
-  assert.equal(calls[0].headers.Authorization,undefined);
-  assert.deepEqual(JSON.parse(calls[0].body),{refreshToken:"test-refresh"});
-  assert.equal(calls[1].headers.Authorization,"Bearer next");assert.equal(JSON.parse(read()).refreshToken,"second");
+test("empty 401 response allows one refresh only", async (t) => {
+  const { session, calls, read } = fixture(t, [401, tokens(), 401], tokens());
+  await session.restore();
+  assert.equal(calls.length, 3);
+  assert.equal(session.snapshot().error, "expired");
+  assert.equal(read(), null);
 });
-test("empty 401 response allows one refresh only",async t=>{
-  const {session,calls,read}=fixture(t,[401,tokens(),401],tokens());
-  await session.restore();assert.equal(calls.length,3);assert.equal(session.snapshot().error,"expired");assert.equal(read(),null);
+test("expired refresh never reaches network", async (t) => {
+  const { session, calls, read } = fixture(
+    t,
+    [],
+    tokens("courier", { refreshTokenExpiresAt: expiry(-1000) }),
+  );
+  await session.restore();
+  assert.equal(calls.length, 0);
+  assert.equal(read(), null);
 });
-test("expired refresh never reaches network",async t=>{
-  const {session,calls,read}=fixture(t,[],tokens("courier",{refreshTokenExpiresAt:expiry(-1000)}));
-  await session.restore(); assert.equal(calls.length,0); assert.equal(read(),null);
+test("disallow a role change during refresh", async (t) => {
+  const { session, read } = fixture(t, [401, tokens("support")], tokens());
+  await session.restore();
+  assert.equal(session.snapshot().error, "denied");
+  assert.equal(read(), null);
 });
-test("disallow a role change during refresh", async t=>{
-  const {session,read}=fixture(t,[401,tokens("support")],tokens());
-  await session.restore(); assert.equal(session.snapshot().error,"denied"); assert.equal(read(),null);
+test("a connectivity failure locks the UI and preserves rotated tokens for retry", async (t) => {
+  const { session, read } = fixture(
+    t,
+    [401, tokens("courier", { refreshToken: "rotated" }), 503, profile],
+    tokens(),
+  );
+  await session.restore();
+  assert.equal(session.snapshot().status, "locked");
+  assert.equal(JSON.parse(read()).refreshToken, "rotated");
+  await session.restore();
+  assert.equal(session.snapshot().status, "active");
 });
-test("a connectivity failure locks the UI and preserves rotated tokens for retry",async t=>{
-  const {session,read}=fixture(t,[401,tokens("courier",{refreshToken:"rotated"}),503,profile],tokens());
-  await session.restore();assert.equal(session.snapshot().status,"locked");
-  assert.equal(JSON.parse(read()).refreshToken,"rotated");
-  await session.restore();assert.equal(session.snapshot().status,"active");
+test("logout during rotation prevents session resurrection", async (t) => {
+  const deferred = Promise.withResolvers();
+  const { session, read } = fixture(
+    t,
+    [() => deferred.promise],
+    tokens("courier", { accessTokenExpiresAt: expiry(-1) }),
+  );
+  const restoring = session.restore();
+  await new Promise((r) => setImmediate(r));
+  await session.logout();
+  deferred.resolve(Response.json(tokens()));
+  await restoring;
+  assert.equal(session.snapshot().status, "guest");
+  assert.equal(read(), null);
 });
-test("logout during rotation prevents session resurrection", async t=>{
-  const deferred=Promise.withResolvers();
-  const {session,read}=fixture(t,[()=>deferred.promise],tokens("courier",{accessTokenExpiresAt:expiry(-1)}));
-  const restoring=session.restore(); await new Promise(r=>setImmediate(r));
-  await session.logout(); deferred.resolve(Response.json(tokens()));await restoring;
-  assert.equal(session.snapshot().status,"guest");assert.equal(read(),null);
+test("failed token persistence cannot enter protected routes", async (t) => {
+  const { session, vault } = fixture(t, [tokens(), profile]);
+  vault.write = async () => {
+    throw Error();
+  };
+  await session.restore();
+  await session.login("test", "secret");
+  assert.equal(session.snapshot().error, "storage");
 });
-test("failed token persistence cannot enter protected routes",async t=>{
-  const {session,vault}=fixture(t,[tokens(),profile]);vault.write=async()=>{throw Error()};
-  await session.restore(); await session.login("test","secret");assert.equal(session.snapshot().error,"storage");
+test("malformed auth and empty 401 do not leak credentials", async (t) => {
+  const { session, read } = fixture(t, [{}, 401]);
+  await session.restore();
+  await session.login("test", "secret");
+  assert.equal(session.snapshot().error, "invalid");
+  await session.login("test", "secret");
+  assert.equal(session.snapshot().error, "rejected");
+  assert.equal(read(), null);
 });
-test("malformed auth and empty 401 do not leak credentials",async t=>{
-  const {session,read}=fixture(t,[{},401]);await session.restore();
-  await session.login("test","secret");assert.equal(session.snapshot().error,"invalid");
-  await session.login("test","secret");assert.equal(session.snapshot().error,"rejected");assert.equal(read(),null);
+test("do not use a different API origin's stored tokens", async (t) => {
+  const { session, calls, read } = fixture(t, [], {
+    ...tokens(),
+    origin: "https://staging.example.org",
+  });
+  await session.restore();
+  assert.equal(read(), null);
+  assert.equal(calls.length, 0);
 });
-test("do not use a different API origin's stored tokens",async t=>{
-  const {session,calls,read}=fixture(t,[],{...tokens(),origin:"https://staging.example.org"});
-  await session.restore();assert.equal(read(),null);assert.equal(calls.length,0);
-});
-test("password recovery accepts valid email only and discards response secrets",async t=>{
-  const {calls}=fixture(t,[{message:"ok",resetToken:"fixture-only"}]);
+test("password recovery accepts valid email only and discards response secrets", async (t) => {
+  const { calls } = fixture(t, [{ message: "ok", resetToken: "fixture-only" }]);
   await assert.rejects(authApi.forgotPassword("invalid"));
-  assert.equal(await authApi.forgotPassword("user@example.org"),undefined);
-  assert.equal(calls.length,1);assert.equal(calls[0].headers.Authorization,undefined);
+  assert.equal(await authApi.forgotPassword("user@example.org"), undefined);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].headers.Authorization, undefined);
+});
+test("a conflicting profile cannot persist initial credentials", async (t) => {
+  const { session, read } = fixture(t, [
+    tokens(),
+    { ...profile, role: "support" },
+  ]);
+  await session.restore();
+  await session.login("person", "example");
+  assert.equal(session.snapshot().error, "denied");
+  assert.equal(read(), null);
+});
+test("an interrupted sign-out never exposes a workspace", async (t) => {
+  const { session, vault } = fixture(t, [profile], tokens());
+  await session.restore();
+  const clear = vault.clear;
+  vault.clear = async () => {
+    throw new Error("storage unavailable");
+  };
+  await session.logout();
+  assert.deepEqual(session.snapshot(), { status: "locked", error: "storage" });
+  vault.clear = clear;
+  await session.logout();
+  assert.equal(session.snapshot().status, "guest");
+});
+test("a rejected refresh signs out without retrying", async (t) => {
+  const { session, read, calls } = fixture(t, [401, 401], tokens());
+  await session.restore();
+  assert.equal(calls.length, 2);
+  assert.equal(session.snapshot().status, "guest");
+  assert.equal(read(), null);
+});
+test("an invalid expiry fails closed before persisting a token", async (t) => {
+  const { session, read, calls } = fixture(t, [
+    tokens("courier", { accessTokenExpiresAt: "yesterday" }),
+  ]);
+  await session.restore();
+  await session.login("person", "example");
+  assert.equal(calls.length, 1);
+  assert.equal(session.snapshot().status, "guest");
+  assert.equal(read(), null);
 });
