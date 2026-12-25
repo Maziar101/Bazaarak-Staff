@@ -10,7 +10,9 @@
     "ios": "expo start --ios --port 5174",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/config/env.test.mjs 'tests/*.test.mjs'"
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/config/env.test.mjs 'tests/*.test.mjs'",
+    "test:web": "node tests/web-smoke.mjs",
+    "export:web": "expo export --platform web --max-workers 2 --output-dir dist/web"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.105.0",
@@ -43,6 +45,7 @@
     "@types/react": "~19.3.0",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "playwright-core": "1.61.1"
   }
 }
