@@ -57,12 +57,15 @@ export function decodeSession(raw: string) {
 }
 
 export const authApi = {
-  async login(identifier: string, password: string) {
+  async login(identifier: string, password: string, signal?: AbortSignal) {
     const emailOrUsername = identifier.trim();
     if (!emailOrUsername || !password) throw new StaffError("rejected");
     try {
       return parseTokens(
-        await request("auth/login", { body: { emailOrUsername, password } }),
+        await request("auth/login", {
+          signal,
+          body: { emailOrUsername, password },
+        }),
       );
     } catch (error) {
       if (error instanceof StaffError && error.code === "expired")
@@ -70,9 +73,10 @@ export const authApi = {
       throw error;
     }
   },
-  async refresh(previous: Credentials) {
+  async refresh(previous: Credentials, signal?: AbortSignal) {
     const next = parseTokens(
       await request("auth/refresh", {
+        signal,
         body: { refreshToken: previous.refreshToken },
       }),
     );
@@ -80,9 +84,9 @@ export const authApi = {
       throw new StaffError("denied");
     return next;
   },
-  async me(tokens: Credentials): Promise<Staff> {
+  async me(tokens: Credentials, signal?: AbortSignal): Promise<Staff> {
     const result = profile.safeParse(
-      await request("auth/me", { bearer: tokens.token }),
+      await request("auth/me", { signal, bearer: tokens.token }),
     );
     if (!result.success) throw new StaffError("invalid");
     const data = result.data;

@@ -23,7 +23,7 @@ export type Operation = {
   query?: ApiQuery;
   signal?: AbortSignal;
 };
-type Request = Operation & { bearer?: string };
+type Request = Operation & { bearer?: string; sessionSignal?: AbortSignal };
 
 // Do not propagate response bodies or credentials into UI errors or logs.
 export async function request(
@@ -32,8 +32,10 @@ export async function request(
 ): Promise<unknown> {
   const controller = new AbortController();
   const cancel = () => controller.abort();
-  if (options.signal?.aborted) throw new StaffError("network");
-  options.signal?.addEventListener("abort", cancel);
+  const signals = [options.signal, options.sessionSignal];
+  if (signals.some((signal) => signal?.aborted))
+    throw new StaffError("network");
+  for (const signal of signals) signal?.addEventListener("abort", cancel);
   const timeout = setTimeout(() => controller.abort(), 15_000);
   try {
     const headers: Record<string, string> = { Accept: "application/json" };
@@ -48,12 +50,14 @@ export async function request(
       method: options.method ?? (options.body ? "POST" : "GET"),
       body: options.body ? JSON.stringify(options.body) : undefined,
     });
+    if (controller.signal.aborted) throw new StaffError("network");
     if (response.status === 401) throw new StaffError("expired");
     if (response.status === 403) throw new StaffError("denied");
     if (response.status === 429) throw new StaffError("limited");
     if (response.status >= 500) throw new StaffError("network");
     if (!response.ok) throw new StaffError("rejected");
     const text = await response.text();
+    if (controller.signal.aborted) throw new StaffError("network");
     if (!text && options.method && options.method !== "GET") return null;
     try {
       return JSON.parse(text);
@@ -64,7 +68,7 @@ export async function request(
     if (error instanceof StaffError) throw error;
     throw new StaffError("network");
   } finally {
-    options.signal?.removeEventListener("abort", cancel);
+    for (const signal of signals) signal?.removeEventListener("abort", cancel);
     clearTimeout(timeout);
   }
 }

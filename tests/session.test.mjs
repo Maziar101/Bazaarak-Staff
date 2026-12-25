@@ -405,3 +405,107 @@ test("support reads can revalidate and rotate once without widening the role", a
     2,
   );
 });
+
+test("sign-out aborts unfinished reads and writes, including across same-user sign-in", async (t) => {
+  const result = Promise.withResolvers();
+  const { session, calls } = fixture(t, [
+    tokens(),
+    profile,
+    () => result.promise,
+    () => result.promise,
+    tokens(),
+    profile,
+  ]);
+  await session.restore();
+  await session.login("test", "secret");
+  const read = session.courierRequest(profile.id, "courier/dashboard");
+  const write = session.courierRequest(profile.id, "courier/vehicle", {
+    method: "PUT",
+    body: { vehicleType: "test" },
+  });
+  await session.logout();
+  assert.ok(calls[2].signal.aborted && calls[3].signal.aborted);
+  await session.login("test", "secret");
+  result.resolve(new Response(null, { status: 401 }));
+  await Promise.all([assert.rejects(read), assert.rejects(write)]);
+  assert.equal(session.snapshot().status, "active");
+  assert.equal(calls.length, 6);
+});
+test("a revoked local session cannot be restored after a failed vault clear", async (t) => {
+  const { session, vault, calls } = fixture(t, [profile, profile], tokens());
+  await session.restore();
+  vault.clear = async () => {
+    throw new Error("blocked");
+  };
+  await session.logout();
+  await session.restore();
+  assert.equal(session.snapshot().status, "locked");
+  assert.equal(calls.length, 1);
+});
+test("a changed saved identity or role cannot switch the active session", async (t) => {
+  const { session, vault, calls } = fixture(t, [profile], tokens());
+  await session.restore();
+  await vault.write(
+    JSON.stringify({ ...tokens("support"), origin: apiConfig.baseUrl }),
+  );
+  await session.restore();
+  assert.deepEqual(session.snapshot(), { status: "guest", error: "denied" });
+  assert.equal(calls.length, 1);
+});
+test("expired sessions lock offline without contacting the backend", async (t) => {
+  const { session, calls } = fixture(t, [profile], tokens());
+  await session.restore();
+  const { expiresAt } = session.snapshot();
+  t.mock.method(Date, "now", () => expiresAt + 1);
+  session.expireOffline();
+  assert.deepEqual(session.snapshot(), { status: "locked", error: "network" });
+  assert.equal(calls.length, 1);
+});
+test("a cancelled 401 cannot trigger token rotation", async (t) => {
+  const deferred = Promise.withResolvers();
+  const { session, calls } = fixture(
+    t,
+    [profile, () => deferred.promise],
+    tokens(),
+  );
+  await session.restore();
+  const controller = new AbortController();
+  const read = session.courierRequest(profile.id, "courier/profile", {
+    signal: controller.signal,
+  });
+  controller.abort();
+  assert.equal(calls.at(-1).signal.aborted, true);
+  deferred.resolve(new Response(null, { status: 401 }));
+  await assert.rejects(read);
+  assert.equal(calls.length, 2);
+});
+test("an offline lock discards a pending refresh even if transport ignores abort", async (t) => {
+  const result = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const { session, calls } = fixture(
+    t,
+    [
+      profile,
+      () => {
+        started.resolve();
+        return result.promise;
+      },
+    ],
+    tokens("courier", { accessTokenExpiresAt: expiry(90_000) }),
+  );
+  await session.restore();
+  const { checkAt, expiresAt } = session.snapshot();
+  assert.equal(checkAt, expiresAt - 15_000);
+  let now = checkAt;
+  t.mock.method(Date, "now", () => now);
+  const pending = session.restore();
+  await started.promise;
+  assert.ok(calls.at(-1).url.endsWith("/auth/refresh"));
+  now = expiresAt;
+  session.expireOffline();
+  assert.ok(calls.at(-1).signal.aborted);
+  result.resolve(Response.json(tokens()));
+  await pending;
+  assert.deepEqual(session.snapshot(), { status: "locked", error: "network" });
+  assert.equal(calls.length, 2);
+});

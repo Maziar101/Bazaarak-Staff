@@ -4,6 +4,7 @@ import {
   type Failure,
   type Operation,
 } from "../api/http.ts";
+import { allowed } from "./access.ts";
 import { apiConfig } from "../config/env.ts";
 import {
   authApi,
@@ -30,10 +31,17 @@ export function createSession(vault: Vault, api = authApi) {
   let version = 0;
   let access: string | undefined;
   let pending: Promise<void> | undefined;
+  let verifying: AbortController | undefined;
+  let lifetime = new AbortController();
+  let clearing = false;
   let writes = Promise.resolve();
 
   function publish(next: Session) {
-    if (next.status !== "active") access = undefined;
+    if (next.status !== "active") {
+      access = undefined;
+      lifetime.abort();
+      lifetime = new AbortController();
+    }
     state = next;
     listeners.forEach((listener) => listener());
   }
@@ -54,21 +62,30 @@ export function createSession(vault: Vault, api = authApi) {
   async function logout(error?: Failure) {
     const current = ++version;
     pending = undefined;
+    clearing = true;
+    verifying?.abort();
     publish({ status: "checking" });
     try {
       await persist(null);
-      if (current === version) publish({ status: "guest", error });
+      if (current === version) {
+        clearing = false;
+        publish({ status: "guest", error });
+      }
     } catch {
       if (current === version) publish({ status: "locked", error: "storage" });
     }
   }
 
-  async function verify(current: number, login?: [string, string]) {
+  async function verify(
+    current: number,
+    signal: AbortSignal,
+    login?: [string, string],
+  ) {
     const valid = () => current === version;
     try {
       let tokens: Credentials;
       if (login) {
-        tokens = await api.login(...login);
+        tokens = await api.login(...login, signal);
       } else {
         await writes;
         const raw = await vault.read().catch(() => {
@@ -80,10 +97,15 @@ export function createSession(vault: Vault, api = authApi) {
           return;
         }
         tokens = decodeSession(raw);
+        if (
+          state.status === "active" &&
+          (tokens.userId !== state.user.id || tokens.role !== state.user.role)
+        )
+          throw new StaffError("denied");
       }
       if (!valid()) return;
       const refresh = async () => {
-        tokens = await api.refresh(tokens);
+        tokens = await api.refresh(tokens, signal);
         // A rotated refresh token must survive a subsequent network failure on /me.
         if (valid()) await persist(tokens);
       };
@@ -94,7 +116,7 @@ export function createSession(vault: Vault, api = authApi) {
       if (!valid()) return;
       let user: Staff;
       try {
-        user = await api.me(tokens);
+        user = await api.me(tokens, signal);
       } catch (error) {
         if (
           !valid() ||
@@ -105,7 +127,7 @@ export function createSession(vault: Vault, api = authApi) {
           throw error;
         await refresh();
         if (!valid()) return;
-        user = await api.me(tokens);
+        user = await api.me(tokens, signal);
       }
       if (!valid()) return;
       if (login) await persist(tokens);
@@ -114,12 +136,17 @@ export function createSession(vault: Vault, api = authApi) {
         Date.parse(tokens.accessTokenExpiresAt),
         Date.parse(tokens.refreshTokenExpiresAt),
       );
-      if (expires <= Date.now()) throw new StaffError("expired");
+      const now = Date.now();
+      if (expires <= now) throw new StaffError("expired");
       access = tokens.token;
       publish({
         status: "active",
         user,
-        checkAt: Math.min(expires, Date.now() + 300_000),
+        // Enter the refresh window before expiry without looping on short tokens.
+        checkAt: Math.min(
+          expires - now > 15_000 ? expires - 15_000 : expires,
+          now + 300_000,
+        ),
         expiresAt: expires,
       });
     } catch (error) {
@@ -137,13 +164,18 @@ export function createSession(vault: Vault, api = authApi) {
   }
 
   function run(login?: [string, string]) {
+    if (clearing) return Promise.resolve();
     if (pending) return pending;
     const current = ++version;
     if (login) publish({ status: "signingIn" });
     else if (state.status !== "active" || state.expiresAt <= Date.now())
       publish({ status: "checking" });
-    const operation = verify(current, login).finally(() => {
-      if (pending === operation) pending = undefined;
+    verifying = new AbortController();
+    const operation = verify(current, verifying.signal, login).finally(() => {
+      if (pending === operation) {
+        pending = undefined;
+        verifying = undefined;
+      }
     });
     pending = operation;
     return operation;
@@ -155,15 +187,23 @@ export function createSession(vault: Vault, api = authApi) {
     path: string,
     options: Operation,
   ) {
+    const sessionSignal = lifetime.signal;
     const authorized = () =>
+      !sessionSignal.aborted &&
+      !options.signal?.aborted &&
       state.status === "active" &&
       state.user.id === userId &&
       state.user.role === role &&
       state.expiresAt > Date.now();
-    if (!authorized() || !access) throw new StaffError("denied");
+    if (!allowed(role, path, options) || !authorized() || !access)
+      throw new StaffError("denied");
     const bearer = access;
     try {
-      const response = await request(path, { ...options, bearer });
+      const response = await request(path, {
+        ...options,
+        bearer,
+        sessionSignal,
+      });
       if (!authorized()) throw new StaffError("denied");
       return response;
     } catch (error) {
@@ -182,7 +222,11 @@ export function createSession(vault: Vault, api = authApi) {
           !options.body &&
           (!options.method || options.method === "GET")
         ) {
-          const result = await request(path, { ...options, bearer: access });
+          const result = await request(path, {
+            ...options,
+            bearer: access,
+            sessionSignal,
+          });
           if (!authorized()) throw new StaffError("denied");
           return result;
         }
@@ -192,43 +236,17 @@ export function createSession(vault: Vault, api = authApi) {
   }
 
   return {
-    async supportRequest(
-      userId: string,
-      path: string,
-      options: Operation = {},
-    ) {
-      if (
-        (path !== "support/orders" && path !== "support/users") ||
-        options.body !== undefined ||
-        (options.method !== undefined && options.method !== "GET")
-      )
-        throw new StaffError("denied");
-      return authenticated("support", userId, path, {
-        method: "GET",
-        query: options.query,
-        signal: options.signal,
-      });
-    },
-    async courierRequest(
-      userId: string,
-      path: string,
-      options: Operation = {},
-    ) {
-      const method = options.method ?? "GET";
-      const inbox =
-        !options.body &&
-        ((method === "GET" && path === "user/notifications") ||
-          (method === "PUT" &&
-            /^user\/notifications\/(?:read-all|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/read)$/i.test(
-              path,
-            )) ||
-          (method === "DELETE" &&
-            /^user\/notifications\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(
-              path,
-            )));
-      if (!inbox && (!path.startsWith("courier/") || method === "DELETE"))
-        throw new StaffError("denied");
-      return authenticated("courier", userId, path, options);
+    supportRequest: (userId: string, path: string, options: Operation = {}) =>
+      authenticated("support", userId, path, options),
+    courierRequest: (userId: string, path: string, options: Operation = {}) =>
+      authenticated("courier", userId, path, options),
+    expireOffline() {
+      if (state.status === "active" && state.expiresAt <= Date.now()) {
+        version++;
+        pending = undefined;
+        verifying?.abort();
+        publish({ status: "locked", error: "network" });
+      }
     },
     snapshot: () => state,
     subscribe(listener: () => void) {
