@@ -2,6 +2,8 @@
 
 Standalone Expo SDK 58 client for Bazaarak couriers and support agents. The project is independent of the customer app. The UI is Persian and uses explicit right-to-left layouts.
 
+[Phase 3 courier account report](docs/phase-3/REPORT.md) · [Account screenshots](docs/phase-3/overview.jpg)
+
 [Phase 2 courier report](docs/phase-2/REPORT.md) · [Courier screenshots](docs/phase-2/overview.jpg)
 
 [Phase 1 technical report](docs/phase-1/REPORT.md) · [Running application](docs/phase-1/overview.jpg) · [Approved design reference](docs/approved/Overview.jpg)
