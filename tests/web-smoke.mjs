@@ -106,6 +106,31 @@ try {
   await page.goto(origin + "/support");
   await field.waitFor();
   await shot("01-login");
+  const font = (locator) =>
+    locator.evaluate((el) => getComputedStyle(el).fontFamily);
+  assert.match(await font(field), /IRANYekanX-Regular/);
+  assert.match(
+    await font(page.getByText("ورود به حساب همکاران", { exact: true })),
+    /IRANYekanX-Bold/,
+  );
+  assert.doesNotMatch(
+    await font(page.getByText("Bazaarak", { exact: true })),
+    /IRANYekanX/,
+  );
+  assert.equal(
+    await page.evaluate(
+      () =>
+        [...document.fonts].filter(
+          (f) => f.family.includes("IRANYekanX") && f.status === "loaded",
+        ).length,
+    ),
+    2,
+  );
+  await field.fill("amir@example.com");
+  assert.doesNotMatch(await font(field), /IRANYekanX/);
+  await field.fill("امیر");
+  assert.match(await font(field), /IRANYekanX-Regular/);
+  await field.fill("");
   await button("رمز عبور را فراموش کرده‌اید؟").click();
   await field.fill("staff@example.com");
   await button("ارسال پیوند بازیابی").click();
@@ -115,6 +140,10 @@ try {
     await submit();
     await page.waitForURL(origin + "/" + role);
     await page.getByText("ورود موفق").waitFor();
+    assert.match(
+      await font(page.getByText("خانه", { exact: true })),
+      /IRANYekanX-Bold/,
+    );
     await shot(role === "courier" ? "02-courier" : "03-support");
     assert.equal(
       await page.evaluate(() =>

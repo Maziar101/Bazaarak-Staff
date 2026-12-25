@@ -1,3 +1,4 @@
+import { persianStyle } from "@/theme/persian";
 import {
   ActivityIndicator,
   Pressable,
@@ -13,8 +14,31 @@ import { typography } from "@/theme/typography";
 import { surfaceShadow } from "@/theme/surface-shadow";
 import { Icon } from "./icon";
 
-export function Label({ style, ...rest }: TextProps) {
-  return <Text style={[styles.text, style]} {...rest} />;
+export function Label({ style, children, ...rest }: TextProps) {
+  const base = [styles.text, style];
+  const weight = StyleSheet.flatten(style)?.fontWeight;
+  const value =
+    Array.isArray(children) && children.every((v) => typeof v === "string")
+      ? children.join("")
+      : children;
+  const face =
+    typeof value === "string" ? persianStyle(value, weight) : undefined;
+  if (face && typeof value === "string" && /[a-z]/i.test(value)) {
+    return (
+      <Text style={base} {...rest}>
+        {value.split(/([a-z][a-z0-9._@-]*)/gi).map((part, index) => (
+          <Text key={index} style={persianStyle(part, weight)}>
+            {part}
+          </Text>
+        ))}
+      </Text>
+    );
+  }
+  return (
+    <Text style={[base, face]} {...rest}>
+      {value}
+    </Text>
+  );
 }
 export function Brand({ small = false }) {
   const size = small ? 25 : 38;

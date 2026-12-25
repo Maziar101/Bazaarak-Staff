@@ -1,3 +1,5 @@
+import { useFonts } from "expo-font";
+import { persianFonts } from "@/theme/persian";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, View } from "react-native";
@@ -57,6 +59,13 @@ function Routes() {
   );
 }
 export default function RootLayout() {
+  const [loaded, error] = useFonts(persianFonts);
+  if (!loaded && !error)
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator />
+      </View>
+    );
   return (
     <AppProviders>
       <StatusBar style="dark" />

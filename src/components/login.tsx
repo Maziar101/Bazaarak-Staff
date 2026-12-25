@@ -1,3 +1,4 @@
+import { persianStyle } from "@/theme/persian";
 import { useRef, useState, type ComponentRef } from "react";
 import {
   KeyboardAvoidingView,
@@ -113,7 +114,7 @@ export default function Login() {
                       <TextInput
                         testID="identifier"
                         accessibilityLabel="ایمیل یا نام کاربری"
-                        style={s.edit}
+                        style={[s.edit, persianStyle(identifier || "فارسی")]}
                         placeholder={recovery ? "ایمیل" : "ایمیل یا نام کاربری"}
                         placeholderTextColor={colors.placeholder}
                         autoComplete={recovery ? "email" : "username"}
@@ -142,7 +143,7 @@ export default function Login() {
                           ref={passRef}
                           testID="password"
                           accessibilityLabel="رمز عبور"
-                          style={s.edit}
+                          style={[s.edit, persianStyle(password || "فارسی")]}
                           placeholder="رمز عبور"
                           placeholderTextColor={colors.placeholder}
                           autoComplete="current-password"
