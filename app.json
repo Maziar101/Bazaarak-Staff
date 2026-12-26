@@ -23,13 +23,16 @@
     },
     "web": { "output": "single", "favicon": "./assets/logo.png" },
     "locales": {
+      "de": { "ios": { "NSLocationWhenInUseUsageDescription": "Wenn du online bist, verwendet Bazaarak deinen Standort, um Angebote in der Nähe zu finden und Lieferungen zu verfolgen." } },
+      "tr": { "ios": { "NSLocationWhenInUseUsageDescription": "Bazaarak, çevrimiçi olduğunda yakındaki teklifleri bulmak ve teslimatları takip etmek için konumunu kullanır." } },
+      "ar": { "ios": { "NSLocationWhenInUseUsageDescription": "عندما تكون متصلًا، يستخدم بازارك موقعك للعثور على العروض القريبة وتتبع التوصيلات." } },
       "en": { "ios": { "NSLocationWhenInUseUsageDescription": "While you are online, Bazaarak uses your location to find nearby offers and track deliveries." } },
       "fa": { "ios": { "NSLocationWhenInUseUsageDescription": "برای دریافت پیشنهادهای نزدیک و پیگیری ارسال، هنگام آنلاین بودن موقعیت شما ثبت می‌شود." } }
     },
     "plugins": [
       "expo-router",
       ["expo-splash-screen", { "image": "./assets/logo.png", "imageWidth": 76, "backgroundColor": "#ffffff" }],
-      ["expo-localization", { "supportsRTL": false, "supportedLocales": ["en", "fa"] }],
+      ["expo-localization", { "supportsRTL": false, "supportedLocales": ["de", "en", "tr", "fa", "ar"] }],
       ["expo-location", {
         "locationWhenInUsePermission": "While you are online, Bazaarak uses your location to find nearby offers and track deliveries.",
         "locationAlwaysAndWhenInUsePermission": false,

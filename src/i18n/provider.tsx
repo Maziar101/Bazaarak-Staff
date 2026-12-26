@@ -5,12 +5,24 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useState,
+  useCallback,
   type PropsWithChildren,
 } from "react";
 import { Platform } from "react-native";
-import { createLocale, languageFor, type Locale } from "./locale";
+import {
+  createLocale,
+  languageFor,
+  type Language,
+  type Locale,
+} from "./locale";
 
-const LanguageContext = createContext<Locale | null>(null);
+import { readLanguage, saveLanguage } from "./storage";
+
+type LanguageContextValue = Locale & {
+  setLanguage: (language: Language) => Promise<void>;
+};
+const LanguageContext = createContext<LanguageContextValue | null>(null);
 export function useLanguage() {
   const value = useContext(LanguageContext);
   if (!value) throw new Error("Missing language provider");
@@ -22,19 +34,39 @@ export function DeviceLanguage({
   children,
 }: PropsWithChildren<{ active: boolean; pausedAt: number }>) {
   const locales = useLocales();
+  // undefined while hydrating, null while following the device.
+  const [preference, setPreference] = useState<Language | null>();
+  useEffect(() => {
+    let mounted = true;
+    void readLanguage().then((saved) => {
+      if (mounted) setPreference(saved);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+  const setLanguage = useCallback((language: Language) => {
+    setPreference(language);
+    return saveLanguage(language);
+  }, []);
   // The hook listens for language changes. Also read the current preference
   // on resume for devices that skipped the event while suspended.
-  const language = useMemo(() => {
+  const device = useMemo(() => {
     const first = active && pausedAt > 0 ? getLocales()[0] : locales[0];
     return languageFor(first?.languageCode || first?.languageTag);
   }, [active, pausedAt, locales]);
-  const locale = useMemo(() => createLocale(language), [language]);
+  const language = preference ?? device;
+  const locale = useMemo(
+    () => ({ ...createLocale(language), setLanguage }),
+    [language, setLanguage],
+  );
   useEffect(() => {
     if (Platform.OS === "web") {
       document.documentElement.lang = language;
       document.documentElement.dir = locale.direction;
     }
   }, [language, locale.direction]);
+  if (preference === undefined) return null;
   return (
     <LanguageContext.Provider value={locale}>
       <LocaleProvider direction={locale.direction}>{children}</LocaleProvider>

@@ -15,6 +15,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { lightColors as colors } from "@/theme/colors";
 import { Artwork, Brand, Hero, Label, Primary, styles } from "@/components/ui";
 import { Icon } from "@/components/icon";
+import { LanguageSelectionSheet } from "./language-selection-sheet";
 import { GoogleButton } from "./google-button";
 import { login, loginWithGoogle, useSession } from "@/providers/app-providers";
 import { messages } from "@/auth/messages";
@@ -24,6 +25,7 @@ import { StaffError } from "@/api/http";
 export default function Login() {
   const { copy, direction, align } = useLanguage();
   const session = useSession();
+  const [languageOpen, setLanguageOpen] = useState(false);
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [revealed, setRevealed] = useState(false);
@@ -235,13 +237,28 @@ export default function Login() {
                 </Pressable>
               )}
             </View>
-            <View style={s.language}>
+            <Pressable
+              testID="language-selector"
+              accessibilityRole="button"
+              accessibilityLabel={copy.languageSetting + ", " + copy.language}
+              accessibilityState={{ expanded: languageOpen }}
+              style={({ pressed }) => [
+                s.language,
+                pressed && { opacity: 0.75 },
+              ]}
+              onPress={() => setLanguageOpen(true)}
+            >
               <Icon name="Globe" size={17} />
               <Label style={s.fieldLabel}>{copy.language}</Label>
-            </View>
+              <Icon name="ChevronDown" size={16} />
+            </Pressable>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+      <LanguageSelectionSheet
+        visible={languageOpen}
+        onClose={() => setLanguageOpen(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -275,6 +292,9 @@ const s = StyleSheet.create({
     justifyContent: "center",
   },
   language: {
+    minHeight: 44,
+    alignSelf: "center",
+    paddingHorizontal: 12,
     flexDirection: "row",
     gap: 7,
     alignItems: "center",

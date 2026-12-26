@@ -10,6 +10,7 @@ import { useUsers } from "./runtime";
 export function Users({ userId, top }: { userId: string; top: () => void }) {
   const { copy } = useLanguage();
   function roleName(value: string) {
+    if (value === "admin") return copy.admin;
     const key = roles.find((role) => role !== "all" && role === value);
     return key
       ? copy[key]

@@ -1,6 +1,6 @@
 # Bazaarak Staff
 
-Standalone Expo SDK 58 client for Bazaarak couriers and support agents. The project is independent of the customer app. The app follows the first device language. Persian uses RTL and IRANYekanX. English and unsupported languages use LTR and English labels. No language selection is required.
+Standalone Expo SDK 58 client for Bazaarak couriers and support agents. The project is independent of the customer app. The app follows the first device language until a language is selected on the login screen. It supports German, English, Turkish, Persian and Arabic, with English as the fallback. Persian and Arabic use RTL and IRANYekanX.
 
 [Phase 5 readiness report](docs/phase-5/REPORT.md)
 
@@ -14,9 +14,9 @@ Standalone Expo SDK 58 client for Bazaarak couriers and support agents. The proj
 
 ## Localization
 
-Expo locale events and foreground checks update the shared language provider without resetting the navigation stack. The app sets direction explicitly on screens, dialogs, text and navigation to avoid a second native mirror and to keep the English fallback LTR even on other RTL devices.
+Expo locale events and foreground checks update the shared language provider without resetting the navigation stack. Choosing a language, including the current one, saves it separately from the session in SecureStore on native and local storage on web. It survives sign-in and logout. If storage is unavailable, the selection lasts for the running session. The app sets direction explicitly on screens, dialogs, text and navigation to avoid a second native mirror and to keep the English fallback LTR even on other RTL devices.
 
-Keep app copy in `src/i18n/messages.ts`. Preserve server content such as names and notification bodies. Format date-only values as calendar days and timestamps in local time. Persian uses the Persian calendar for display. The date-of-birth editor retains the labeled Gregorian year-month-day format used by the profile API.
+Keep the English and Persian catalogs in `src/i18n/messages.ts` and update `de.ts`, `tr.ts` and `ar.ts` alongside them. Preserve server content such as names and notification bodies. Format date-only values as calendar days and timestamps in local time. Persian uses the Persian calendar for display. The date-of-birth editor retains the labeled Gregorian year-month-day format used by the profile API.
 
 ## Local development
 

@@ -1,3 +1,4 @@
+import { createLocale, languages } from "../src/i18n/locale.ts";
 import { checkMotion } from "./navigation-web.mjs";
 import assert from "node:assert/strict";
 import { resolve, sep } from "node:path";
@@ -38,7 +39,8 @@ export async function checkLocalization(browser, root, origin, output) {
     await page.waitForFunction(
       (lang) =>
         document.documentElement.lang === lang &&
-        document.documentElement.dir === (lang === "fa" ? "rtl" : "ltr"),
+        document.documentElement.dir ===
+          (["fa", "ar"].includes(lang) ? "rtl" : "ltr"),
       lang,
     );
     assert.ok(
@@ -51,10 +53,10 @@ export async function checkLocalization(browser, root, origin, output) {
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: resolve(output, name + ".png") });
   }
-  async function signIn() {
+  async function signIn(label = "Sign in") {
     await field.fill("test@example.com");
     await page.getByTestId("password").fill("example-only");
-    await button("Sign in").click();
+    await button(label).click();
     await page.waitForURL(origin + "/" + role);
   }
   await page.route("**/*", (route) => {
@@ -164,7 +166,7 @@ export async function checkLocalization(browser, root, origin, output) {
     assert.ok(await button("ورود با گوگل").isDisabled());
     assert.equal((await style())[0], "right");
     assert.match((await style())[1], /IRANYekan/);
-    await language("ar-EG");
+    await language("fr-FR");
     await text("Staff sign-in");
     await layout("en");
     await signIn();
@@ -192,7 +194,7 @@ export async function checkLocalization(browser, root, origin, output) {
       });
       document.dispatchEvent(new Event("visibilitychange"));
     });
-    await language("de-DE", false);
+    await language("it-IT", false);
     await page.evaluate(() => {
       Object.defineProperty(document, "visibilityState", {
         configurable: true,
@@ -238,9 +240,119 @@ export async function checkLocalization(browser, root, origin, output) {
     await text("ذخیره تغییرات");
     assert.equal(await page.getByTestId("fullName").inputValue(), "Test draft");
     assert.equal(signIns, 2);
+    await page.goto(origin);
+    await field.waitFor();
+    const selector = page.getByTestId("language-selector");
+    const radios = page.getByRole("radio");
+    for (const { code } of languages) {
+      await language(code);
+      await layout(code);
+      await text(createLocale(code).copy.staffLogin);
+    }
+    await selector.click();
+    await radios.first().waitFor();
+    await page.getByRole("dialog").waitFor();
+    await page.keyboard.press("Escape");
+    await radios.first().waitFor({ state: "hidden" });
+    // Start by explicitly choosing the current device language.
+    let current = "ar";
+    for (const { code, label, englishLabel } of [...languages].reverse()) {
+      const { copy, date, digits, rtl } = createLocale(code);
+      await selector.click();
+      await radios.first().waitFor();
+      assert.equal(await radios.count(), languages.length);
+      const selected = languages.findIndex((entry) => entry.code === current);
+      assert.equal(
+        await radios.nth(selected).getAttribute("aria-checked"),
+        "true",
+      );
+      await page.getByRole("dialog").waitFor();
+      await shot(current + "-sheet");
+      await page
+        .getByRole("radio", {
+          name: label + " (" + englishLabel + ")",
+          exact: true,
+        })
+        .click();
+      await radios.first().waitFor({ state: "hidden" });
+      current = code;
+      await language(rtl ? "en-US" : "fa-IR");
+      await layout(code);
+      await text(copy.staffLogin);
+      await page.reload();
+      await text(copy.staffLogin);
+      await layout(code);
+      assert.equal((await style())[0], rtl ? "right" : "left");
+      assert.equal(/IRANYekan/.test((await style())[1]), rtl);
+      await shot(code + "-login");
+      await button(copy.login).click();
+      await text(copy.missingCredentials);
+      role = "customer";
+      await field.fill("test@example.com");
+      await page.getByTestId("password").fill("example-only");
+      await button(copy.login).click();
+      await text(copy.staffOnly);
+      role = "support";
+      await signIn(copy.login);
+      await text(copy.supportPrompt);
+      await layout(code);
+      await page.waitForTimeout(350);
+      assert.equal((await left(copy.home)) > (await left(copy.account)), rtl);
+      await shot(code + "-support");
+      await tab(copy.orders).click();
+      await text(copy.pageSearch);
+      await button(copy.orderPrefix + digits("1048")).click();
+      await text(copy.orderDetails);
+      await text(date("2026-12-25"));
+      await text(copy.preparing);
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: copy.back, exact: true })
+        .click();
+      await page.getByRole("dialog").waitFor({ state: "hidden" });
+      await tab(copy.users).click();
+      await text(copy.bazaarakUsers);
+      await tab(copy.tickets).click();
+      await button(copy.viewSample).click();
+      await text(copy.ticketPrefix + copy.sampleId1);
+      await text(copy.sampleQuestion);
+      assert.ok(await button(copy.sendMessage).isDisabled());
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: copy.back, exact: true })
+        .click();
+      await page.getByRole("dialog").waitFor({ state: "hidden" });
+      await tab(copy.account).click();
+      await button(copy.logout).click();
+      await text(copy.staffLogin);
+      role = "courier";
+      await signIn(copy.login);
+      await text(copy.paused);
+      await layout(code);
+      await page.waitForTimeout(350);
+      await shot(code + "-courier");
+      await tab(copy.offers).click();
+      await text(copy.goOnline);
+      await tab(copy.orders).click();
+      await text(copy.emptyOrders);
+      await tab(copy.earnings).click();
+      await text(copy.noTransactions);
+      await tab(copy.account).click();
+      await button(copy.logout).click();
+      await text(copy.staffLogin);
+      await layout(code);
+    }
+    await selector.click();
+    await page.getByRole("dialog").waitFor();
+    await shot(current + "-sheet");
+    await page
+      .getByTestId("language-backdrop")
+      .click({ position: { x: 12, y: 14 } });
+    await radios.first().waitFor({ state: "hidden" });
+    await layout(current);
     assert.deepEqual(errors, []);
     console.log(
-      "Language changes, resume, fallback, dates, status labels, directions, font selection and retained state passed",
+      "Five device and manual languages, persistence, authentication errors, both roles, resume, fallback, dates, status labels, directions, font selection and retained state passed",
     );
   } finally {
     await page.close();
