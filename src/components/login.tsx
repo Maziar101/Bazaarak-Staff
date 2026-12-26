@@ -15,7 +15,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { lightColors as colors } from "@/theme/colors";
 import { Artwork, Brand, Hero, Label, Primary, styles } from "@/components/ui";
 import { Icon } from "@/components/icon";
-import { login, useSession } from "@/providers/app-providers";
+import { GoogleButton } from "./google-button";
+import { login, loginWithGoogle, useSession } from "@/providers/app-providers";
 import { messages } from "@/auth/messages";
 import { authApi } from "@/auth/auth-api";
 import { StaffError } from "@/api/http";
@@ -205,6 +206,17 @@ export default function Login() {
                     busy={busy}
                     onPress={submit}
                   />
+                  {!recovery && (
+                    <GoogleButton
+                      busy={busy}
+                      onPress={() => {
+                        setNotice("");
+                        setRevealed(false);
+                        setPassword("");
+                        void loginWithGoogle();
+                      }}
+                    />
+                  )}
                 </>
               )}
               {recovery && (

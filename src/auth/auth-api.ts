@@ -32,7 +32,7 @@ const profile = z.object({
   isActive: z.boolean().optional(),
 });
 
-function parseTokens(raw: unknown, stored = false): Credentials {
+export function parseTokens(raw: unknown, stored = false): Credentials {
   const parsed = credentials.safeParse(raw);
   if (!parsed.success) throw new StaffError("invalid");
   const data = parsed.data;

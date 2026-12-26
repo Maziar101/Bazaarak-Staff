@@ -154,12 +154,14 @@ export async function checkLocalization(browser, root, origin, output) {
       ]);
     assert.equal((await style())[0], "left");
     assert.doesNotMatch((await style())[1], /IRANYekan/);
+    assert.ok(await button("Sign in with Google").isDisabled());
     await shot("en-login");
     await button("Sign in").click();
     await text("Enter your username and password.");
     await language("fa-IR");
     await text("نام کاربری و رمز عبور را وارد کنید.");
     await layout("fa");
+    assert.ok(await button("ورود با گوگل").isDisabled());
     assert.equal((await style())[0], "right");
     assert.match((await style())[1], /IRANYekan/);
     await language("ar-EG");

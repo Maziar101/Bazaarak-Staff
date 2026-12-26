@@ -4,6 +4,7 @@ import {
   type Failure,
   type Operation,
 } from "../api/http.ts";
+import type { GoogleLogin } from "./google.ts";
 import { allowed } from "./access.ts";
 import { apiConfig } from "../config/env.ts";
 import {
@@ -25,7 +26,13 @@ export type Session =
   | { status: "locked"; error: Failure }
   | { status: "active"; user: Staff; checkAt: number; expiresAt: number };
 
-export function createSession(vault: Vault, api = authApi) {
+type Login = (signal: AbortSignal) => Promise<Credentials | null>;
+
+export function createSession(
+  vault: Vault,
+  api = authApi,
+  google: GoogleLogin = null,
+) {
   let state: Session = { status: "checking" };
   const listeners = new Set<() => void>();
   let version = 0;
@@ -76,16 +83,17 @@ export function createSession(vault: Vault, api = authApi) {
     }
   }
 
-  async function verify(
-    current: number,
-    signal: AbortSignal,
-    login?: [string, string],
-  ) {
+  async function verify(current: number, signal: AbortSignal, login?: Login) {
     const valid = () => current === version;
     try {
       let tokens: Credentials;
       if (login) {
-        tokens = await api.login(...login, signal);
+        const result = await login(signal);
+        if (!result) {
+          if (valid()) publish({ status: "guest" });
+          return;
+        }
+        tokens = result;
       } else {
         await writes;
         const raw = await vault.read().catch(() => {
@@ -163,7 +171,7 @@ export function createSession(vault: Vault, api = authApi) {
     }
   }
 
-  function run(login?: [string, string]) {
+  function run(login?: Login) {
     if (clearing) return Promise.resolve();
     if (pending) return pending;
     const current = ++version;
@@ -257,7 +265,12 @@ export function createSession(vault: Vault, api = authApi) {
     },
     login(identifier: string, password: string) {
       if (state.status !== "guest") return Promise.resolve();
-      return run([identifier, password]);
+      return run((signal) => api.login(identifier, password, signal));
+    },
+    googleAvailable: google !== null,
+    loginWithGoogle() {
+      if (state.status !== "guest" || !google) return Promise.resolve();
+      return run(google);
     },
     restore: () => run(),
     logout: () => logout(),

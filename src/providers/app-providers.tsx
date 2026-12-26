@@ -8,6 +8,7 @@ import { Connection, useDeviceState } from "./connection";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { DeviceLanguage } from "@/i18n/provider";
 import { createSession } from "@/auth/session";
+import { googleLogin } from "@/auth/google-client";
 import { vault } from "@/auth/token-storage";
 
 const queryClient = new QueryClient({
@@ -21,7 +22,7 @@ const queryClient = new QueryClient({
     },
   },
 });
-const session = createSession(vault);
+const session = createSession(vault, undefined, googleLogin);
 export function useSession() {
   return useSyncExternalStore(
     session.subscribe,
@@ -32,6 +33,7 @@ export function useSession() {
 export const supportRequest = session.supportRequest;
 export const courierRequest = session.courierRequest;
 export const login = session.login;
+export const { loginWithGoogle, googleAvailable } = session;
 export const retry = session.restore;
 export const logout = session.logout;
 

@@ -1,6 +1,8 @@
 import { buildApiUrl, type ApiQuery } from "../config/env.ts";
 
 export type Failure =
+  | "google"
+  | "playServices"
   | "network"
   | "rejected"
   | "invalid"

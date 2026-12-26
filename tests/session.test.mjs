@@ -1,3 +1,8 @@
+import {
+  createGoogleLogin,
+  staffExchange,
+  webClientId,
+} from "../src/auth/google.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createSession } from "../src/auth/session.ts";
@@ -16,7 +21,7 @@ const tokens = (role = "courier", changes = {}) => ({
 });
 const profile = { id: "staff-1", role: "Courier", name: "امیر" };
 
-function fixture(t, responses, saved) {
+function fixture(t, responses, saved, google) {
   const calls = [];
   let raw =
     saved === undefined
@@ -40,7 +45,12 @@ function fixture(t, responses, saved) {
       return new Response(null, { status: result });
     return Response.json(result);
   });
-  return { session: createSession(vault), calls, vault, read: () => raw };
+  return {
+    session: createSession(vault, authApi, google),
+    calls,
+    vault,
+    read: () => raw,
+  };
 }
 
 for (const role of ["courier", "support"]) {
@@ -508,4 +518,157 @@ test("an offline lock discards a pending refresh even if transport ignores abort
   await pending;
   assert.deepEqual(session.snapshot(), { status: "locked", error: "network" });
   assert.equal(calls.length, 2);
+});
+
+function picker(
+  t,
+  exchange,
+  result = async () => ({
+    type: "success",
+    data: { idToken: "  sample-google-token  " },
+  }),
+) {
+  const sdk = {
+    configure: t.mock.fn(),
+    checkPlayServices: t.mock.fn(async () => {}),
+    presentExplicitSignIn: t.mock.fn(result),
+    signOut: t.mock.fn(async () => {}),
+  };
+  return { sdk, google: createGoogleLogin(async () => sdk, exchange) };
+}
+
+test("no staff-only Google endpoint means no picker, token exchange or registration", async (t) => {
+  const { sdk, google } = picker(t, staffExchange);
+  const { session, calls, read } = fixture(t, [], undefined, google);
+  await session.restore();
+  assert.equal(session.googleAvailable, false);
+  await session.loginWithGoogle();
+  assert.equal(session.snapshot().status, "guest");
+  assert.equal(sdk.configure.mock.callCount(), 0);
+  assert.equal(calls.length, 0);
+  assert.equal(read(), null);
+});
+
+for (const role of ["courier", "support"]) {
+  test(
+    role +
+      " Google exchange requires /me before saving and uses normal session rotation",
+    async (t) => {
+      const exchange = t.mock.fn(async () =>
+        tokens(role, {
+          accessTokenExpiresAt: expiry(10000),
+          idToken: "sample-google-token",
+        }),
+      );
+      const { sdk, google } = picker(t, exchange);
+      const me = { id: "staff-1", role, isActive: true };
+      const { session, read, calls } = fixture(
+        t,
+        [
+          () => {
+            assert.equal(read(), null);
+            return Response.json(me);
+          },
+          tokens(role, { token: "rotated" }),
+          me,
+        ],
+        undefined,
+        google,
+      );
+      await session.restore();
+      await Promise.all([
+        session.loginWithGoogle(),
+        session.loginWithGoogle(),
+        session.login("ignored", "ignored"),
+      ]);
+      assert.equal(session.snapshot().user.role, role);
+      assert.deepEqual(sdk.configure.mock.calls[0].arguments, [
+        { webClientId },
+      ]);
+      assert.equal(sdk.checkPlayServices.mock.callCount(), 1);
+      assert.equal(sdk.signOut.mock.callCount(), 1);
+      assert.equal(exchange.mock.callCount(), 1);
+      assert.equal(exchange.mock.calls[0].arguments[0], "sample-google-token");
+      assert.ok(!read().includes("sample-google-token"));
+      await session.restore();
+      assert.equal(JSON.parse(read()).token, "rotated");
+      assert.deepEqual(
+        calls.map((c) => new URL(c.url).pathname),
+        ["/api/auth/me", "/api/auth/refresh", "/api/auth/me"],
+      );
+      assert.equal(calls[2].headers.Authorization, "Bearer rotated");
+      await session.logout();
+      assert.equal(read(), null);
+    },
+  );
+}
+
+test("Google rejects customers, admins, mismatched and inactive staff", async (t) => {
+  for (const [role, me] of [
+    ["customer"],
+    ["admin"],
+    ["courier", { ...profile, isActive: false }],
+    ["support", profile],
+    ["courier", { ...profile, id: "another" }],
+  ]) {
+    const { google } = picker(t, async () => tokens(role));
+    const { session, read, calls } = fixture(t, [me], undefined, google);
+    await session.restore();
+    await session.loginWithGoogle();
+    assert.equal(session.snapshot().error, "denied");
+    assert.equal(read(), null);
+    assert.equal(calls.length, me ? 1 : 0);
+    t.mock.restoreAll();
+  }
+});
+
+test("cancelled picker, missing token and unavailable Play services never reach the backend", async (t) => {
+  for (const [result, error] of [
+    [async () => ({ type: "cancelled" }), undefined],
+    [
+      async () => {
+        throw { code: "SIGN_IN_CANCELLED" };
+      },
+      undefined,
+    ],
+    [async () => ({ type: "success", data: { idToken: " " } }), "google"],
+    [
+      async () => {
+        throw { code: "PLAY_SERVICES_NOT_AVAILABLE" };
+      },
+      "playServices",
+    ],
+  ]) {
+    const exchange = t.mock.fn();
+    const { google } = picker(t, exchange, result);
+    const { session, read, calls } = fixture(t, [], undefined, google);
+    await session.restore();
+    await session.loginWithGoogle();
+    assert.equal(session.snapshot().status, "guest");
+    assert.equal(session.snapshot().error, error);
+    assert.equal(exchange.mock.callCount(), 0);
+    assert.equal(calls.length, 0);
+    assert.equal(read(), null);
+    t.mock.restoreAll();
+  }
+});
+
+test("logout aborts a pending Google exchange and ignores its late credentials", async (t) => {
+  const started = Promise.withResolvers(),
+    response = Promise.withResolvers();
+  const { google } = picker(t, (_, signal) => {
+    started.resolve(signal);
+    return response.promise;
+  });
+  const { session, read, calls } = fixture(t, [], undefined, google);
+  await session.restore();
+  const login = session.loginWithGoogle();
+  const signal = await started.promise;
+  await session.logout();
+  assert.equal(signal.aborted, true);
+  response.resolve(tokens());
+  await login;
+  assert.equal(session.snapshot().status, "guest");
+  assert.equal(read(), null);
+  assert.equal(calls.length, 0);
 });

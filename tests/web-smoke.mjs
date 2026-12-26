@@ -208,6 +208,7 @@ try {
   assert.match(await font(field), /IRANYekanX-Regular/);
   await field.fill("");
   await button("رمز عبور را فراموش کرده‌اید؟").click();
+  assert.equal(await button("ورود با گوگل").count(), 0);
   await field.fill("staff@example.com");
   await button("ارسال پیوند بازیابی").click();
   await page.getByText(/اگر حسابی/).waitFor();

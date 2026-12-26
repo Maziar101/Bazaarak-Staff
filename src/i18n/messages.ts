@@ -14,6 +14,10 @@ export const en = {
   invalidEmail: "Enter a valid email address.",
   resetPassword: "Reset password",
   staffLogin: "Staff sign-in",
+  googleLogin: "Sign in with Google",
+  googleUnavailable: "Google sign-in is unavailable. Use your staff password.",
+  googleError: "Google sign-in failed. Try again or use your staff password.",
+  playServices: "Update Google Play services and try again.",
   resetHint: "Enter the email linked to your Bazaarak account.",
   staffHint: "For Bazaarak couriers and support agents",
   resetSent:
@@ -311,6 +315,10 @@ export const fa: Record<Message, string> = {
   invalidEmail: "ایمیل معتبری وارد کنید.",
   resetPassword: "بازیابی رمز عبور",
   staffLogin: "ورود به حساب همکاران",
+  googleLogin: "ورود با گوگل",
+  googleUnavailable: "ورود با گوگل در دسترس نیست. با رمز عبور حساب همکاران وارد شوید.",
+  googleError: "ورود با گوگل انجام نشد. دوباره تلاش کنید یا با رمز عبور وارد شوید.",
+  playServices: "خدمات گوگل پلی را به‌روز کنید و دوباره تلاش کنید.",
   resetHint: "ایمیل حساب بازارک خود را وارد کنید.",
   staffHint: "ویژهٔ پیک‌ها و تیم پشتیبانی بازارک",
   resetSent:
