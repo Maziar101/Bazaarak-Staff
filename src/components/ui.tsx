@@ -46,30 +46,35 @@ export function Label({ style, children, ...rest }: TextProps) {
     </Text>
   );
 }
-export function Brand({ small = false }) {
+export function Brand({ small = false, onDark = false }) {
   const size = small ? 25 : 38;
   return (
     <View style={styles.brand}>
       <Image
         source={require("../../assets/logo.png")}
+        tintColor={onDark ? colors.white : undefined}
         style={{ width: size, height: size }}
       />
       <Text
-        style={[styles.word, small && { fontSize: 15, letterSpacing: -0.45 }]}
+        style={[
+          styles.word,
+          onDark && { color: colors.white },
+          small && { fontSize: 15, letterSpacing: -0.45 },
+        ]}
       >
         Bazaarak
       </Text>
     </View>
   );
 }
-export function Artwork({ type }: { type: "both" | "courier" | "support" }) {
+export function Artwork({ type }: { type: "courier" | "support" }) {
   return (
     <View
       style={{
         mixBlendMode: "multiply",
         overflow: "hidden",
-        width: type === "both" ? "100%" : "48%",
-        aspectRatio: type === "both" ? 1.8 : 1,
+        width: "48%",
+        aspectRatio: 1,
         direction: "ltr",
       }}
     >
@@ -77,7 +82,7 @@ export function Artwork({ type }: { type: "both" | "courier" | "support" }) {
         source={require("../../assets/staff.webp")}
         contentFit="contain"
         style={{
-          width: type === "both" ? "100%" : "200%",
+          width: "200%",
           height: "100%",
           marginLeft: type === "support" ? "-100%" : 0,
         }}
@@ -101,11 +106,14 @@ export function Primary({
   label,
   onPress,
   busy = false,
+  inverse = false,
 }: {
   label: string;
   onPress: () => void;
   busy?: boolean;
+  inverse?: boolean;
 }) {
+  const foreground = inverse ? colors.text : colors.white;
   return (
     <Pressable
       accessibilityRole="button"
@@ -114,18 +122,19 @@ export function Primary({
       accessibilityState={{ busy, disabled: busy }}
       style={({ pressed }) => [
         styles.primary,
+        inverse && { backgroundColor: colors.white },
         (pressed || busy) && { opacity: 0.7 },
       ]}
       onPress={onPress}
     >
       {busy ? (
-        <ActivityIndicator color="white" />
+        <ActivityIndicator color={foreground} />
       ) : (
         <>
-          <Label style={{ fontWeight: "700", color: colors.white }}>
+          <Label style={{ fontWeight: "700", color: foreground }}>
             {label}
           </Label>
-          <Icon name="ArrowLeft" color={colors.white} />
+          <Icon name="ArrowLeft" color={foreground} />
         </>
       )}
     </Pressable>

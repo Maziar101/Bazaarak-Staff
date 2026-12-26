@@ -30,9 +30,11 @@ function GoogleIcon({ size = 18 }: { size?: number }) {
 
 export function GoogleButton({
   busy,
+  dark = false,
   onPress,
 }: {
   busy: boolean;
+  dark?: boolean;
   onPress: () => void;
 }) {
   const { copy } = useLanguage();
@@ -47,14 +49,19 @@ export function GoogleButton({
         onPress={onPress}
         style={({ pressed }) => [
           s.button,
+          dark && { backgroundColor: "transparent", borderColor: "#55545e" },
           (pressed || disabled) && { opacity: 0.65 },
         ]}
       >
         <GoogleIcon />
-        <Label style={{ fontWeight: "600" }}>{copy.googleLogin}</Label>
+        <Label style={{ fontWeight: "600", color: dark ? colors.white : colors.text }}>
+          {copy.googleLogin}
+        </Label>
       </Pressable>
       {!googleAvailable && (
-        <Label style={s.note}>{copy.googleUnavailable}</Label>
+        <Label style={[s.note, dark && { color: "#bcbac9" }]}>
+          {copy.googleUnavailable}
+        </Label>
       )}
     </View>
   );

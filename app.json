@@ -5,7 +5,7 @@
     "scheme": "bazaarakstaff",
     "version": "1.0.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "icon": "./assets/bazarak-app-icon.png",
     "ios": {
       "bundleIdentifier": "com.realmaziar.bazaarak.staff",
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "com.realmaziar.bazaarak.staff",
-      "versionCode": 5,
+      "versionCode": 6,
       "adaptiveIcon": {
         "backgroundColor": "#ffffff",
         "foregroundImage": "./assets/bazarak-adaptive-foreground.png",

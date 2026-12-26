@@ -1,3 +1,5 @@
+import { Image } from "expo-image";
+import { StatusBar } from "expo-status-bar";
 import { useLanguage } from "@/i18n/provider";
 import type { Message } from "@/i18n/messages";
 import { persianStyle } from "@/theme/persian";
@@ -9,11 +11,12 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
+  useColorScheme,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { lightColors as colors } from "@/theme/colors";
-import { Artwork, Brand, Hero, Label, Primary, styles } from "@/components/ui";
+import { lightColors } from "@/theme/colors";
+import { Brand, Label, Primary, styles } from "@/components/ui";
 import { Icon } from "@/components/icon";
 import { LanguageSelectionSheet } from "./language-selection-sheet";
 import { GoogleButton } from "./google-button";
@@ -24,6 +27,9 @@ import { StaffError } from "@/api/http";
 
 export default function Login() {
   const { copy, direction, align } = useLanguage();
+  const dark = useColorScheme() === "dark";
+  const colors = dark ? night : day;
+  const s = dark ? darkStyles : lightStyles;
   const session = useSession();
   const [languageOpen, setLanguageOpen] = useState(false);
   const [identifier, setIdentifier] = useState("");
@@ -70,7 +76,8 @@ export default function Login() {
   }
 
   return (
-    <SafeAreaView style={[styles.screen, { direction }]}>
+    <SafeAreaView style={[styles.screen, s.screen, { direction }]}>
+      <StatusBar style={dark ? "light" : "dark"} />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -80,23 +87,43 @@ export default function Login() {
           contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}
         >
           <View style={[styles.page, { gap: 20 }]}>
-            <Brand />
-            <View style={{ marginHorizontal: 5 }}>
-              <Hero>
-                <Artwork type="both" />
-              </Hero>
+            <View testID="login-header" style={s.header}>
+              <Brand onDark={dark} />
+              <Pressable
+                testID="language-selector"
+                accessibilityRole="button"
+                accessibilityLabel={copy.languageSetting + ", " + copy.language}
+                accessibilityState={{ expanded: languageOpen }}
+                style={({ pressed }) => [
+                  s.language,
+                  pressed && { opacity: 0.75 },
+                ]}
+                onPress={() => setLanguageOpen(true)}
+              >
+                <Icon name="Globe" size={17} color={colors.text} />
+                <Label style={s.fieldLabel}>{copy.language}</Label>
+                <Icon name="ChevronDown" size={16} color={colors.text} />
+              </Pressable>
             </View>
+            <Image
+              testID="login-artwork"
+              source={require("../../assets/staff-login.png")}
+              contentFit="contain"
+              style={s.artwork}
+            />
             <View>
-              <Label style={styles.title}>
+              <Label style={s.title}>
                 {recovery ? copy.resetPassword : copy.staffLogin}
               </Label>
-              <Label style={styles.subtitle}>
+              <Label style={s.subtitle}>
                 {recovery ? copy.resetHint : copy.staffHint}
               </Label>
             </View>
-            <View style={styles.card}>
+            <View style={s.card}>
               {sent ? (
-                <Label accessibilityRole="alert">{copy.resetSent}</Label>
+                <Label accessibilityRole="alert" style={s.message}>
+                  {copy.resetSent}
+                </Label>
               ) : (
                 <>
                   <View style={s.field}>
@@ -195,21 +222,23 @@ export default function Login() {
                         setNotice("");
                       }}
                     >
-                      <Label style={styles.link}>{copy.forgotPassword}</Label>
+                      <Label style={s.link}>{copy.forgotPassword}</Label>
                     </Pressable>
                   )}
                   {!!error && (
-                    <Label accessibilityRole="alert" style={styles.error}>
+                    <Label accessibilityRole="alert" style={s.error}>
                       {copy[error]}
                     </Label>
                   )}
                   <Primary
+                    inverse={dark}
                     label={recovery ? copy.sendLink : copy.login}
                     busy={busy}
                     onPress={submit}
                   />
                   {!recovery && (
                     <GoogleButton
+                      dark={dark}
                       busy={busy}
                       onPress={() => {
                         setNotice("");
@@ -231,27 +260,12 @@ export default function Login() {
                     setNotice("");
                   }}
                 >
-                  <Label style={[styles.link, { textAlign: "center" }]}>
+                  <Label style={[s.link, { textAlign: "center" }]}>
                     {copy.backToLogin}
                   </Label>
                 </Pressable>
               )}
             </View>
-            <Pressable
-              testID="language-selector"
-              accessibilityRole="button"
-              accessibilityLabel={copy.languageSetting + ", " + copy.language}
-              accessibilityState={{ expanded: languageOpen }}
-              style={({ pressed }) => [
-                s.language,
-                pressed && { opacity: 0.75 },
-              ]}
-              onPress={() => setLanguageOpen(true)}
-            >
-              <Icon name="Globe" size={17} />
-              <Label style={s.fieldLabel}>{copy.language}</Label>
-              <Icon name="ChevronDown" size={16} />
-            </Pressable>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -263,41 +277,80 @@ export default function Login() {
   );
 }
 
-const s = StyleSheet.create({
-  field: { gap: 6 },
-  fieldLabel: { fontWeight: "700", fontSize: 13 },
-  input: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 14,
-    gap: 9,
-    borderWidth: 1,
-    borderRadius: 14,
-    borderColor: colors.inputBorder,
-    minHeight: 48,
-  },
-  edit: {
-    flex: 1,
-    minHeight: 46,
+const day = { ...lightColors, link: "#575274" };
+const night = {
+  ...day,
+  background: "#151518",
+  card: "#212125",
+  border: "#333338",
+  text: "#fafafa",
+  textMuted: "#bcbac9",
+  placeholder: "#aaa8b5",
+  inputBorder: "#55545e",
+  link: "#d1c9f8",
+  errorText: "#ffc4cb",
+  errorBackground: "#47272e",
+};
 
-    fontSize: 15,
-    color: colors.text,
-    padding: 0,
-  },
-  eye: {
-    width: 44,
-    height: 44,
-    marginEnd: -11,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  language: {
-    minHeight: 44,
-    alignSelf: "center",
-    paddingHorizontal: 12,
-    flexDirection: "row",
-    gap: 7,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-});
+function loginStyles(colors: typeof day) {
+  return StyleSheet.create({
+    screen: { backgroundColor: colors.background },
+    // Physical positions stay fixed even when the surrounding screen is RTL.
+    header: {
+      direction: "ltr",
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    artwork: { marginHorizontal: 5, aspectRatio: 1.8 },
+    title: { ...styles.title, color: colors.text },
+    subtitle: { ...styles.subtitle, color: colors.textMuted },
+    card: { ...styles.card, backgroundColor: colors.card, borderColor: colors.border },
+    message: { color: colors.text },
+    link: { ...styles.link, color: colors.link },
+    error: {
+      ...styles.error,
+      color: colors.errorText,
+      backgroundColor: colors.errorBackground,
+    },
+    field: { gap: 6 },
+    fieldLabel: { fontWeight: "700", fontSize: 13, color: colors.text },
+    input: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingHorizontal: 14,
+      gap: 9,
+      borderWidth: 1,
+      borderRadius: 14,
+      borderColor: colors.inputBorder,
+      minHeight: 48,
+    },
+    edit: {
+      flex: 1,
+      minHeight: 46,
+
+      fontSize: 15,
+      color: colors.text,
+      padding: 0,
+    },
+    eye: {
+      width: 44,
+      height: 44,
+      marginEnd: -11,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    language: {
+      minHeight: 44,
+      alignSelf: "center",
+      paddingHorizontal: 12,
+      flexDirection: "row",
+      gap: 7,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+  });
+}
+
+const lightStyles = loginStyles(day);
+const darkStyles = loginStyles(night);
