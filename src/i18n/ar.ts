@@ -118,6 +118,8 @@ export const ar: Record<Message, string> = {
   editProfile: "تعديل الملف الشخصي",
   storeCourier: "مندوب متجر ",
   store: "المتجر",
+  deliveryReadOnly: "لم يتم تأكيد صلاحيات التوصيل. يمكنك عرض مهمتك فقط.",
+  offersNeedScope: "تظل العروض مخفية حتى يتم تأكيد صلاحيات التوصيل.",
   platformCourier: "مندوب بازارك",
   code: "الرمز ",
   personalInfo: "المعلومات الشخصية",

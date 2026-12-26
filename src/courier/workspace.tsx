@@ -17,8 +17,17 @@ export type Tab = "income" | "home" | "offers" | "orders" | "active";
 
 function Dashboard({ name }: { name: string }) {
   const { copy, digits } = useLanguage();
-  const { online, profile, data, confirmed, canAct, busy, offers, act } =
-    useCourier();
+  const {
+    online,
+    profile,
+    data,
+    confirmed,
+    canAct,
+    busy,
+    offers,
+    act,
+    readOnly,
+  } = useCourier();
   const store = profile?.kind === "store";
   const metrics = [
     [copy.todayDeliveries, data?.today?.success],
@@ -32,7 +41,9 @@ function Dashboard({ name }: { name: string }) {
           <Label style={s.small} numberOfLines={1}>
             {store
               ? copy.storeCourier + (profile.storeName || copy.store)
-              : copy.platformCourier}
+              : profile?.kind === "platform"
+                ? copy.platformCourier
+                : copy.courier}
           </Label>
           <Label style={s.title} numberOfLines={2}>
             {name ? copy.hello + name.split(/\s+/)[0] : copy.welcome}
@@ -58,17 +69,24 @@ function Dashboard({ name }: { name: string }) {
                   : copy.offline}
             </Label>
           </View>
-          <Label style={s.small}>
-            {!confirmed
-              ? copy.waiting
-              : !online
-                ? copy.paused
-                : data?.currentMission
-                  ? copy.activeDelivery
-                  : data?.presence.onDuty === false
-                    ? copy.offDuty
-                    : copy.ready}
-          </Label>
+          {!(
+            readOnly &&
+            online &&
+            !data?.currentMission &&
+            data?.presence.onDuty !== false
+          ) && (
+            <Label style={s.small}>
+              {!confirmed
+                ? copy.waiting
+                : !online
+                  ? copy.paused
+                  : data?.currentMission
+                    ? copy.activeDelivery
+                    : data?.presence.onDuty === false
+                      ? copy.offDuty
+                      : copy.ready}
+            </Label>
+          )}
         </View>
         <Artwork type="courier" />
       </Hero>
@@ -126,6 +144,7 @@ function Offers({
     confirmed,
     mission,
     nearbyError,
+    offersBlocked,
     refresh,
   } = useCourier();
   const store = profile?.kind === "store";
@@ -187,8 +206,10 @@ function Offers({
         {!online || data?.presence.onDuty === false ? (
           <Notice
             icon="Radar"
-            title={!online ? copy.goOnline : copy.offShift}
-            hint={copy.changeAvailability}
+            title={
+              !online ? (profile ? copy.goOnline : copy.offline) : copy.offShift
+            }
+            hint={profile ? copy.changeAvailability : undefined}
           />
         ) : nearbyError ? (
           <Notice
@@ -197,6 +218,8 @@ function Offers({
             hint={copy[failure(nearbyError)]}
             retry={refresh}
           />
+        ) : offersBlocked ? (
+          <Notice icon="Radar" title={copy.offersNeedScope} retry={refresh} />
         ) : !offers ? (
           <Notice loading title={copy.loadingOffers} />
         ) : (
@@ -275,13 +298,16 @@ export function CourierWorkspace(props: WorkspaceProps) {
 function DeliveryWorkspace({ tab, name }: WorkspaceProps) {
   const { copy } = useLanguage();
   const router = useRouter();
-  const { mission, busy, warning, verified, details } = useCourier();
+  const { mission, busy, warning, verified, details, readOnly } = useCourier();
   const open = (tab: Tab) => router.setParams({ tab });
 
   if (tab === "orders") return <History open={() => open("active")} />;
   return (
     <>
       {tab === "home" && <Dashboard name={details?.fullName || name} />}
+      {readOnly && verified && (
+        <Label style={styles.subtitle}>{copy.deliveryReadOnly}</Label>
+      )}
       {busy && <Label style={styles.subtitle}>{copy.processingRequest}</Label>}
       {!!warning && (
         <Label accessibilityRole="alert" style={styles.error}>

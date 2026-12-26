@@ -11,6 +11,22 @@ export async function checkLifecycle(page, origin, submit, button, errors) {
     new Date(Date.now() + 1_800_000).toISOString(),
   );
   const user = { role: "courier", id: "lifecycle", name: "آزمون" };
+  let identityOnly = false;
+  const profile = {
+    id: "00000000-0000-4000-8000-000000000001",
+    courierCode: "TEST",
+    fullName: user.name,
+    isOnline: true,
+    isOnDuty: true,
+  };
+  const leg = {
+    id: "00000000-0000-4000-8000-000000000002",
+    storeId: "00000000-0000-4000-8000-000000000003",
+    storeName: "Test assignment",
+    status: "pending_pickup",
+  };
+  let mission = leg;
+  let offers = [];
   let duty = true;
   let online = true;
   await page.route(base + "**", async (route) => {
@@ -35,6 +51,17 @@ export async function checkLifecycle(page, origin, submit, button, errors) {
       return route.abort();
     }
     if (path === "auth/me") return answer(user);
+    if (identityOnly) {
+      if (path === "courier/profile") return answer({ profile });
+      if (path === "courier/dashboard")
+        return answer({
+          profile,
+          presence: { online: true, onDuty: true },
+          currentMission: mission,
+        });
+      if (path === "courier/my-legs") return answer({ legs: [leg] });
+      if (path === "courier/nearby") return answer({ online: true, offers });
+    }
     if (path === "courier/profile")
       return answer({ courierKind: "platform", fullName: user.name });
     if (path === "courier/dashboard")
@@ -175,4 +202,29 @@ export async function checkLifecycle(page, origin, submit, button, errors) {
   assert.equal(count("courier/presence"), 0);
   assert.equal(count("courier/dashboard"), dashboardReads);
   await waitWatches(0);
+
+  // The authenticated nested profile identifies the same courier but supplies
+  // no delivery scope. Only a confirmed assignment or real emptiness can show.
+  identityOnly = true;
+  const before = count("courier/nearby");
+  await submit();
+  await page.getByText(leg.storeName, { exact: true }).waitFor();
+  await page.getByText(/مجوزهای ارسال تأیید نشده‌اند/).waitFor();
+  assert.equal(count("courier/my-legs"), 1);
+  await tab("پیشنهادها").click();
+  await page.getByText(leg.storeName, { exact: true }).waitFor();
+  assert.equal(count("courier/nearby"), before);
+  mission = null;
+  await page.clock.fastForward(16_000);
+  await page.getByText("فعلاً پیشنهادی نیست").waitFor();
+  offers = [{ ...leg, storeName: "Hidden offer" }];
+  await page.clock.fastForward(16_000);
+  await page.getByText(/پیشنهادها تا تأیید مجوزهای ارسال/).waitFor();
+  assert.equal(await page.getByText("Hidden offer").count(), 0);
+  assert.equal(await page.getByText("فعلاً پیشنهادی نیست").count(), 0);
+  assert.equal(await page.evaluate(() => window.activeWatches()), 0);
+  assert.equal(count("courier/location"), 0);
+  await tab("حساب").click();
+  await button("خروج از حساب").click();
+  await page.getByTestId("identifier").waitFor();
 }

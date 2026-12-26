@@ -57,7 +57,7 @@ const profileFields = storeFields.extend({
   courier_kind: text,
   store: z.object({ id: uuid.nullish(), name: text }).nullish(),
 });
-export const profileSchema = profileFields
+const scopedProfile = profileFields
   .extend({ profile: profileFields.nullish() })
   .transform((raw) => {
     const p = raw.profile ?? raw;
@@ -85,13 +85,40 @@ export const profileSchema = profileFields
     )
       throw new StaffError("invalid");
     return {
-      kind: kinds[0],
+      kind: kinds[0] as "platform" | "store",
       storeId: ids[0],
       storeName:
         p.storeName || raw.storeName || p.store?.name || raw.store?.name,
     };
   });
-export type Profile = z.output<typeof profileSchema>;
+export type Profile = z.output<typeof scopedProfile>;
+
+// The authenticated profile also has a nested, identity-only contract.
+// Never reinterpret an explicit, incomplete or conflicting scope as this one.
+const noScope = {
+  courierKind: z.never().optional(),
+  courier_kind: z.never().optional(),
+  storeId: z.never().optional(),
+  store_id: z.never().optional(),
+  store: z.never().optional(),
+  storeName: z.never().optional(),
+};
+const identityProfile = z
+  .object({
+    ...noScope,
+    profile: z.object({
+      ...noScope,
+      id: uuid,
+      courierCode: z.string().trim().min(1),
+      isOnline: z.boolean(),
+      isOnDuty: z.boolean(),
+    }),
+  })
+  .transform(({ profile }) => ({
+    kind: "readOnly" as const,
+    profileId: profile.id,
+  }));
+export const profileSchema = z.union([identityProfile, scopedProfile]);
 
 const entry = storeFields
   .extend({
@@ -125,6 +152,7 @@ const entry = storeFields
   });
 export type Leg = z.output<typeof entry>;
 export const dashboardSchema = z.object({
+  profile: z.object({ id: uuid.optional() }).nullish(),
   presence: z.object({ online: z.boolean(), onDuty: z.boolean().nullish() }),
   today: z
     .object({ totalOrders: count, success: count, inProgress: count })
@@ -170,6 +198,19 @@ export function scopedMission(profile: Profile, leg?: Leg | null) {
     throw new StaffError("denied");
   return leg ?? null;
 }
+// An authenticated assignment can confirm a read without granting store or
+// platform permissions. Never infer the courier's scope from the order's store.
+export function assignedMission(current: Leg, assigned?: Leg | null): Leg {
+  if (
+    !assigned ||
+    current.id !== assigned.id ||
+    !current.storeId ||
+    current.storeId !== assigned.storeId
+  )
+    throw new StaffError("denied");
+  return current;
+}
+
 export function progressAllowed(leg: Leg, desired: Stage) {
   if (nextStage(leg.status, leg.nextStatus) !== desired)
     throw new StaffError("rejected");

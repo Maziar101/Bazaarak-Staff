@@ -3,10 +3,10 @@ import { StatusBar } from "expo-status-bar";
 import { useLanguage } from "@/i18n/provider";
 import type { Message } from "@/i18n/messages";
 import { persianStyle } from "@/theme/persian";
-import { useRef, useState, type ComponentRef } from "react";
+import { useState } from "react";
+import { useLoginScroll } from "./use-login-scroll";
 import {
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -39,7 +39,7 @@ export default function Login() {
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [notice, setNotice] = useState<Message | "">("");
-  const passRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const { identifierRef, passRef, scrollProps, revealFocus } = useLoginScroll();
   const busy = session.status === "signingIn" || sending;
   const error =
     notice ||
@@ -78,11 +78,11 @@ export default function Login() {
   return (
     <SafeAreaView style={[styles.screen, s.screen, { direction }]}>
       <StatusBar style={dark ? "light" : "dark"} />
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <ScrollView
+          {...scrollProps}
+          testID="login-scroll"
+          style={{ flex: 1 }}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}
         >
@@ -136,6 +136,8 @@ export default function Login() {
                         color={colors.placeholder}
                       />
                       <TextInput
+                        ref={identifierRef}
+                        onFocus={revealFocus}
                         testID="identifier"
                         accessibilityLabel={
                           recovery ? copy.email : copy.identifier
@@ -157,6 +159,8 @@ export default function Login() {
                           setIdentifier(v);
                           setNotice("");
                         }}
+                        blurOnSubmit={recovery}
+                        submitBehavior={recovery ? "blurAndSubmit" : "submit"}
                         returnKeyType={recovery ? "send" : "next"}
                         onSubmitEditing={() =>
                           recovery ? void submit() : passRef.current?.focus()
@@ -171,6 +175,7 @@ export default function Login() {
                         <Icon name="Lock" color={colors.placeholder} />
                         <TextInput
                           ref={passRef}
+                          onFocus={revealFocus}
                           testID="password"
                           accessibilityLabel={copy.password}
                           style={[

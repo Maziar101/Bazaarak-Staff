@@ -127,6 +127,46 @@ try {
         }),
         name,
       );
+      // Focus first, then shrink the usable area like Android adjustResize.
+      // No Playwright action may scroll the target into view after the resize.
+      const visible = (id) =>
+        page.waitForFunction(
+          (id) => {
+            const el = document.activeElement;
+            const scroll = document.querySelector(
+              '[data-testid="login-scroll"]',
+            );
+            if (el?.dataset.testid !== id || !scroll?.scrollTop) return false;
+            const box = el.getBoundingClientRect();
+            const viewport = scroll.getBoundingClientRect();
+            return (
+              box.top >= viewport.top &&
+              box.bottom <= innerHeight - 12 &&
+              box.bottom <= viewport.bottom - 12
+            );
+          },
+          id,
+          { timeout: 3000 },
+        );
+      const resize = (height) => page.setViewportSize({ width: 390, height });
+      await field.focus();
+      await resize(354);
+      await visible("identifier");
+      await page.keyboard.press("Enter");
+      await visible("password");
+      await resize(275);
+      await visible("password");
+      if (code === "en")
+        await page.screenshot({ path: resolve(output, name + "-resized.png") });
+      await field.evaluate((el) => el.focus({ preventScroll: true }));
+      await visible("identifier");
+      await resize(844);
+      await page.getByText(copy.forgotPassword, { exact: true }).click();
+      await field.focus();
+      await resize(320);
+      await visible("identifier");
+      await resize(844);
+      await page.getByText(copy.backToLogin, { exact: true }).click();
       console.log(name, "passed");
     }
   }

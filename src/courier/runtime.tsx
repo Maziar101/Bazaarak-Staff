@@ -17,7 +17,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { courierRequest } from "@/providers/app-providers";
 import { StaffError } from "@/api/http";
 import { courierApi, type Action } from "./api";
-import { eligible, scopedMission, type Leg, type Filter } from "./model";
+import {
+  assignedMission,
+  eligible,
+  scopedMission,
+  type Leg,
+  type Filter,
+} from "./model";
 import { permission, useTracking } from "./location";
 
 export function failure(error: unknown): Message {
@@ -110,44 +116,53 @@ function useData(userId: string) {
   });
   const access = profile.data?.access;
   const data = dashboard.data;
+  const readOnlyId = profile.data?.readOnlyId;
+  const readOnly = !!readOnlyId && readOnlyId === data?.profile?.id;
   const online = data?.presence.online;
   const confirmed =
     ready && dashboard.isSuccess && dashboard.dataUpdatedAt >= since;
   const identified =
     confirmed &&
-    !!access &&
+    (!!access || readOnly) &&
     profile.isSuccess &&
     profile.dataUpdatedAt >= since;
   const current = data?.currentMission;
-  // Some mission summaries omit the store. Only supplement from the same
-  // assigned leg, never from a display name or an unrelated history entry.
-  const needStore = !!(
+  const needAssignment = !!(
     identified &&
-    access?.kind === "store" &&
     current &&
-    !current.storeId
+    (readOnly || (access?.kind === "store" && !current.storeId))
   );
   const assignment = useQuery({
     ...options,
-    enabled: needStore && (onDeliveryScreen || !!online),
-    queryKey: [...scope, "assignment", needStore ? current?.id : null],
+    enabled: needAssignment && (onDeliveryScreen || !!online),
+    queryKey: [...scope, "assignment", needAssignment ? current?.id : null],
     queryFn: ({ signal }) => api.assignment(signal),
     refetchInterval: (q) =>
       busy ? false : interval(q.state.error, 15_000, 45_000),
   });
   const verified =
     identified &&
-    (!needStore || (assignment.isSuccess && assignment.dataUpdatedAt >= since));
+    (!needAssignment ||
+      (assignment.isSuccess && assignment.dataUpdatedAt >= since));
 
   let mission: Leg | null = null;
   let error =
     dashboard.error ||
     profile.error ||
     assignment.error ||
-    (profile.isSuccess && !access ? new StaffError("invalid") : null);
-  if (verified && access && current) {
+    (profile.isSuccess && !access && !readOnlyId
+      ? new StaffError("invalid")
+      : null);
+  if (confirmed && readOnlyId && !readOnly) error = new StaffError("denied");
+  if (verified && readOnly && current) {
+    try {
+      mission = assignedMission(current, assignment.data);
+    } catch {
+      error = new StaffError("denied");
+    }
+  } else if (verified && access && current) {
     const storeId =
-      needStore && assignment.data?.id === current.id
+      needAssignment && assignment.data?.id === current.id
         ? assignment.data.storeId
         : current.storeId;
     try {
@@ -157,6 +172,7 @@ function useData(userId: string) {
     }
   }
   const track =
+    !!access &&
     verified &&
     !busy &&
     !error &&
@@ -172,21 +188,35 @@ function useData(userId: string) {
   const nearby = useQuery({
     ...options,
     enabled: !!available,
-    queryKey: [...scope, "nearby", access?.kind, access?.storeId, !!available],
+    queryKey: [
+      ...scope,
+      "nearby",
+      access?.kind,
+      access?.storeId,
+      readOnlyId,
+      !!available,
+    ],
     queryFn: ({ signal }) => api.nearby(signal),
     refetchInterval: (q) =>
       busy ? false : interval(q.state.error, 15_000, 45_000),
   });
-  const offers =
+  const rows =
     available && nearby.isSuccess && nearby.dataUpdatedAt >= since
-      ? nearby.data.filter((leg) => eligible(access!, leg))
+      ? nearby.data
       : undefined;
+  // Only an actual empty response is safe to show without delivery scope.
+  const offers = access
+    ? rows?.filter((leg) => eligible(access, leg))
+    : rows?.length === 0
+      ? rows
+      : undefined;
+  const offersBlocked = readOnly && !!rows?.length;
   const refresh = async () => {
     if (!ready || lock.current) return;
     warn("");
     await client.invalidateQueries(operations, { cancelRefetch: false });
   };
-  const canAct = verified && !error && !busy;
+  const canAct = !!access && verified && !error && !busy;
   const canOffer = canAct && !!offers;
   async function act(action: Action) {
     const origin = actionScope.current;
@@ -282,6 +312,8 @@ function useData(userId: string) {
     refresh,
     canOffer,
     canAct,
+    readOnly,
+    offersBlocked,
   };
 }
 

@@ -11,6 +11,7 @@ import {
   parse,
   profileSchema,
   assignedSchema,
+  assignedMission,
   filters,
 } from "../src/courier/model.ts";
 import { layoutTiles, validTemplate } from "../src/courier/tiles.ts";
@@ -161,4 +162,23 @@ test("requests forward cancellation, apply documented filters and never retry wr
     /transport stopped/,
   );
   assert.equal(calls.length, 1);
+});
+
+test("an identity-only assignment requires matching leg and store IDs", () => {
+  const leg = { id: randomUUID(), storeId: randomUUID() };
+  assert.equal(assignedMission(leg, { ...leg }), leg);
+  for (const other of [
+    null,
+    { ...leg, id: randomUUID() },
+    { ...leg, storeId: randomUUID() },
+    { id: leg.id },
+  ])
+    assert.throws(() => assignedMission(leg, other), /denied/);
+  assert.throws(() => assignedMission({ id: leg.id }, { id: leg.id }), /denied/);
+});
+
+test("malformed nearby envelopes cannot be read as no offers", async () => {
+  const signal = new AbortController().signal;
+  for (const raw of [null, {}, { offers: null }, { offers: [{}] }])
+    await assert.rejects(courierApi(async () => raw).nearby(signal), /invalid/);
 });

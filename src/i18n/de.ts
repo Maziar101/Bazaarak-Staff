@@ -125,6 +125,8 @@ export const de: Record<Message, string> = {
   editProfile: "Profil bearbeiten",
   storeCourier: "Kurier für ",
   store: "Geschäft",
+  deliveryReadOnly: "Lieferberechtigungen sind unbestätigt. Du kannst deinen Auftrag nur ansehen.",
+  offersNeedScope: "Angebote bleiben verborgen, bis die Lieferberechtigungen bestätigt sind.",
   platformCourier: "Bazaarak-Kurier",
   code: "Kennung ",
   personalInfo: "Persönliche Daten",

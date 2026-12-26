@@ -161,8 +161,11 @@ export function readProfile(raw: unknown) {
   // Profile fields and delivery authorization are independent. Missing scope
   // must never grant permission to accept offers or advance a delivery.
   let access;
+  let readOnlyId;
   try {
-    access = parse(profileSchema, raw);
+    const profile = parse(profileSchema, raw);
+    if (profile.kind === "readOnly") readOnlyId = profile.profileId;
+    else access = profile;
   } catch (e) {
     if (!(e instanceof StaffError)) throw e;
   }
@@ -179,7 +182,7 @@ export function readProfile(raw: unknown) {
       ? result.data
       : undefined;
   if (!access && !info) throw new StaffError("invalid");
-  return { access, info };
+  return { access, info, readOnlyId };
 }
 
 export const fields = {

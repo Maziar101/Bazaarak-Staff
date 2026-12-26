@@ -225,6 +225,29 @@ try {
     );
     await shot(role === "courier" ? "02-courier" : "03-support");
     if (role === "courier") {
+      const art = page.getByTestId("courier-artwork");
+      assert(
+        await art.evaluate((el) => {
+          const image = el.querySelector("img");
+          if (
+            !image?.complete ||
+            !image.naturalWidth ||
+            !image.src.includes("staff-login")
+          )
+            return false;
+          for (let node = image; node; node = node.parentElement) {
+            const style = getComputedStyle(node);
+            if (
+              style.mixBlendMode !== "normal" ||
+              style.filter !== "none" ||
+              style.opacity !== "1"
+            )
+              return false;
+            if (node === el) return true;
+          }
+          return false;
+        }),
+      );
       const tab = (name) => page.getByRole("tab", { name, exact: true });
       await page.getByText("در حال بررسی وضعیت پیک…").waitFor();
       assert.ok(

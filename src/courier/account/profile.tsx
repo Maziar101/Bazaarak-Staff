@@ -171,7 +171,9 @@ export function Profile({
                 {[
                   profile?.kind === "store"
                     ? copy.storeCourier + (profile.storeName || copy.store)
-                    : copy.platformCourier,
+                    : profile?.kind === "platform"
+                      ? copy.platformCourier
+                      : copy.courier,
                   p?.courierCode && copy.code + digits(p.courierCode),
                 ]
                   .filter(Boolean)

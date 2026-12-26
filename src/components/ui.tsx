@@ -70,8 +70,9 @@ export function Brand({ small = false, onDark = false }) {
 export function Artwork({ type }: { type: "courier" | "support" }) {
   return (
     <View
+      testID={type + "-artwork"}
       style={{
-        mixBlendMode: "multiply",
+        mixBlendMode: type === "support" ? "multiply" : "normal",
         overflow: "hidden",
         width: "48%",
         aspectRatio: 1,
@@ -79,7 +80,11 @@ export function Artwork({ type }: { type: "courier" | "support" }) {
       }}
     >
       <Image
-        source={require("../../assets/staff.webp")}
+        source={
+          type === "courier"
+            ? require("../../assets/staff-login.png")
+            : require("../../assets/staff.webp")
+        }
         contentFit="contain"
         style={{
           width: "200%",

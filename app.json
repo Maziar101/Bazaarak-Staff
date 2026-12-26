@@ -14,7 +14,8 @@
     },
     "android": {
       "package": "com.realmaziar.bazaarak.staff",
-      "versionCode": 6,
+      "versionCode": 7,
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#ffffff",
         "foregroundImage": "./assets/bazarak-adaptive-foreground.png",

@@ -121,6 +121,8 @@ export const tr: Record<Message, string> = {
   editProfile: "Profili düzenle",
   storeCourier: "Mağaza kuryesi: ",
   store: "Mağaza",
+  deliveryReadOnly: "Teslimat izinleri doğrulanmadı. Yalnızca görevinizi görüntüleyebilirsiniz.",
+  offersNeedScope: "Teslimat izinleri doğrulanana kadar teklifler gizlenir.",
   platformCourier: "Bazaarak kuryesi",
   code: "Kod ",
   personalInfo: "Kişisel bilgiler",

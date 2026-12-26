@@ -156,3 +156,34 @@ test("notification actions require exact identifiers and no bodies", () => {
   );
   assert.equal(inboxSchema.parse({ notifications: [] }).unreadCount, undefined);
 });
+
+test("a nested identity without delivery scope never confers access", () => {
+  const profile = {
+    id: randomUUID(),
+    courierCode: "TEST",
+    isOnline: true,
+    isOnDuty: false,
+  };
+  const read = readProfile({ profile });
+  assert.equal(read.readOnlyId, profile.id);
+  assert.equal(read.access, undefined);
+  for (const bad of [
+    { id: "invalid" },
+    { id: "00000000-0000-0000-0000-000000000000" },
+    { isOnline: 1 },
+    { isOnDuty: null },
+    { courierKind: "store" },
+    { courier_kind: "unknown" },
+    { storeId: randomUUID() },
+  ]) {
+    const invalid = readProfile({ profile: { ...profile, ...bad } });
+    assert.equal(invalid.readOnlyId, undefined);
+    assert.equal(invalid.access, undefined);
+  }
+  const conflict = readProfile({
+    courierKind: "platform",
+    profile: { ...profile, courier_kind: "store" },
+  });
+  assert.equal(conflict.readOnlyId, undefined);
+  assert.equal(conflict.access, undefined);
+});
