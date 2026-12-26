@@ -1,6 +1,11 @@
 import { buildApiUrl, type ApiQuery } from "../config/env.ts";
 
 export type Failure =
+  | "googleUnavailable"
+  | "googleExisting"
+  | "googleConflict"
+  | "googleUnverified"
+  | "googleInactive"
   | "google"
   | "playServices"
   | "network"
@@ -25,7 +30,11 @@ export type Operation = {
   query?: ApiQuery;
   signal?: AbortSignal;
 };
-type Request = Operation & { bearer?: string; sessionSignal?: AbortSignal };
+type Request = Operation & {
+  bearer?: string;
+  sessionSignal?: AbortSignal;
+  errorCode?: (code: string) => Failure | undefined;
+};
 
 // Do not propagate response bodies or credentials into UI errors or logs.
 export async function request(
@@ -53,6 +62,22 @@ export async function request(
       body: options.body ? JSON.stringify(options.body) : undefined,
     });
     if (controller.signal.aborted) throw new StaffError("network");
+    if (
+      options.errorCode &&
+      [400, 401, 403, 409, 422].includes(response.status)
+    ) {
+      const data: unknown = await response.json().catch(() => null);
+      if (controller.signal.aborted) throw new StaffError("network");
+      if (
+        data &&
+        typeof data === "object" &&
+        "code" in data &&
+        typeof data.code === "string"
+      ) {
+        const failure = options.errorCode(data.code);
+        if (failure) throw new StaffError(failure);
+      }
+    }
     if (response.status === 401) throw new StaffError("expired");
     if (response.status === 403) throw new StaffError("denied");
     if (response.status === 429) throw new StaffError("limited");

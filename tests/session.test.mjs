@@ -1,8 +1,6 @@
-import {
-  createGoogleLogin,
-  staffExchange,
-  webClientId,
-} from "../src/auth/google.ts";
+import { createGoogleLogin } from "../src/auth/google.ts";
+import { messages } from "../src/auth/messages.ts";
+import { en, fa } from "../src/i18n/messages.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createSession } from "../src/auth/session.ts";
@@ -520,12 +518,25 @@ test("an offline lock discards a pending refresh even if transport ignores abort
   assert.equal(calls.length, 2);
 });
 
+const staffClientId = "123-staff.apps.googleusercontent.com";
+const webClientId = "123-shopper.apps.googleusercontent.com";
+const config = {
+  enabled: true,
+  staffClientId,
+  webClientId,
+  acceptedClientIds: [staffClientId, webClientId],
+};
+const sampleToken = (aud) =>
+  "header." +
+  Buffer.from(JSON.stringify({ aud })).toString("base64url") +
+  ".signature";
+const googleToken = sampleToken(staffClientId);
+
 function picker(
   t,
-  exchange,
   result = async () => ({
     type: "success",
-    data: { idToken: "  sample-google-token  " },
+    data: { idToken: "  " + googleToken + "  " },
   }),
 ) {
   const sdk = {
@@ -534,19 +545,31 @@ function picker(
     presentExplicitSignIn: t.mock.fn(result),
     signOut: t.mock.fn(async () => {}),
   };
-  return { sdk, google: createGoogleLogin(async () => sdk, exchange) };
+  return { sdk, google: createGoogleLogin(async () => sdk) };
 }
 
-test("no staff-only Google endpoint means no picker, token exchange or registration", async (t) => {
-  const { sdk, google } = picker(t, staffExchange);
-  const { session, calls, read } = fixture(t, [], undefined, google);
-  await session.restore();
-  assert.equal(session.googleAvailable, false);
-  await session.loginWithGoogle();
-  assert.equal(session.snapshot().status, "guest");
-  assert.equal(sdk.configure.mock.callCount(), 0);
-  assert.equal(calls.length, 0);
-  assert.equal(read(), null);
+test("disabled, missing, unaccepted or customer client IDs stop before the picker", async (t) => {
+  for (const change of [
+    { enabled: false },
+    { staffClientId: null },
+    { acceptedClientIds: [webClientId] },
+    { staffClientId: webClientId },
+  ]) {
+    const { sdk, google } = picker(t);
+    const { session, calls, read } = fixture(
+      t,
+      [{ ...config, ...change }],
+      undefined,
+      google,
+    );
+    await session.restore();
+    await session.loginWithGoogle();
+    assert.equal(session.snapshot().error, "googleUnavailable");
+    assert.equal(sdk.configure.mock.callCount(), 0);
+    assert.equal(calls.length, 1);
+    assert.equal(read(), null);
+    t.mock.restoreAll();
+  }
 });
 
 for (const role of ["courier", "support"]) {
@@ -554,17 +577,16 @@ for (const role of ["courier", "support"]) {
     role +
       " Google exchange requires /me before saving and uses normal session rotation",
     async (t) => {
-      const exchange = t.mock.fn(async () =>
-        tokens(role, {
-          accessTokenExpiresAt: expiry(10000),
-          idToken: "sample-google-token",
-        }),
-      );
-      const { sdk, google } = picker(t, exchange);
+      const { sdk, google } = picker(t);
       const me = { id: "staff-1", role, isActive: true };
       const { session, read, calls } = fixture(
         t,
         [
+          config,
+          tokens(role, {
+            accessTokenExpiresAt: expiry(10000),
+            idToken: googleToken,
+          }),
           () => {
             assert.equal(read(), null);
             return Response.json(me);
@@ -583,20 +605,31 @@ for (const role of ["courier", "support"]) {
       ]);
       assert.equal(session.snapshot().user.role, role);
       assert.deepEqual(sdk.configure.mock.calls[0].arguments, [
-        { webClientId },
+        { webClientId: staffClientId },
       ]);
       assert.equal(sdk.checkPlayServices.mock.callCount(), 1);
       assert.equal(sdk.signOut.mock.callCount(), 1);
-      assert.equal(exchange.mock.callCount(), 1);
-      assert.equal(exchange.mock.calls[0].arguments[0], "sample-google-token");
-      assert.ok(!read().includes("sample-google-token"));
+      assert.equal(calls[0].method, "GET");
+      assert.equal(calls[1].method, "POST");
+      assert.equal(calls[1].headers.Authorization, undefined);
+      assert.deepEqual(JSON.parse(calls[1].body), {
+        idToken: googleToken,
+        platform: "android",
+      });
+      assert.ok(!read().includes(googleToken));
       await session.restore();
       assert.equal(JSON.parse(read()).token, "rotated");
       assert.deepEqual(
         calls.map((c) => new URL(c.url).pathname),
-        ["/api/auth/me", "/api/auth/refresh", "/api/auth/me"],
+        [
+          "/api/auth/google/config",
+          "/api/auth/google",
+          "/api/auth/me",
+          "/api/auth/refresh",
+          "/api/auth/me",
+        ],
       );
-      assert.equal(calls[2].headers.Authorization, "Bearer rotated");
+      assert.equal(calls[4].headers.Authorization, "Bearer rotated");
       await session.logout();
       assert.equal(read(), null);
     },
@@ -611,19 +644,31 @@ test("Google rejects customers, admins, mismatched and inactive staff", async (t
     ["support", profile],
     ["courier", { ...profile, id: "another" }],
   ]) {
-    const { google } = picker(t, async () => tokens(role));
-    const { session, read, calls } = fixture(t, [me], undefined, google);
+    const { google } = picker(t);
+    const { session, read, calls } = fixture(
+      t,
+      [config, tokens(role), me],
+      undefined,
+      google,
+    );
     await session.restore();
     await session.loginWithGoogle();
     assert.equal(session.snapshot().error, "denied");
     assert.equal(read(), null);
-    assert.equal(calls.length, me ? 1 : 0);
+    assert.equal(calls.length, me ? 3 : 2);
     t.mock.restoreAll();
   }
 });
 
-test("cancelled picker, missing token and unavailable Play services never reach the backend", async (t) => {
+test("cancelled picker, wrong audience, missing token and unavailable Play services never trigger a POST", async (t) => {
   for (const [result, error] of [
+    [
+      async () => ({
+        type: "success",
+        data: { idToken: sampleToken(webClientId) },
+      }),
+      "google",
+    ],
     [async () => ({ type: "cancelled" }), undefined],
     [
       async () => {
@@ -639,15 +684,13 @@ test("cancelled picker, missing token and unavailable Play services never reach 
       "playServices",
     ],
   ]) {
-    const exchange = t.mock.fn();
-    const { google } = picker(t, exchange, result);
-    const { session, read, calls } = fixture(t, [], undefined, google);
+    const { google } = picker(t, result);
+    const { session, read, calls } = fixture(t, [config], undefined, google);
     await session.restore();
     await session.loginWithGoogle();
     assert.equal(session.snapshot().status, "guest");
     assert.equal(session.snapshot().error, error);
-    assert.equal(exchange.mock.callCount(), 0);
-    assert.equal(calls.length, 0);
+    assert.equal(calls.length, 1);
     assert.equal(read(), null);
     t.mock.restoreAll();
   }
@@ -656,19 +699,64 @@ test("cancelled picker, missing token and unavailable Play services never reach 
 test("logout aborts a pending Google exchange and ignores its late credentials", async (t) => {
   const started = Promise.withResolvers(),
     response = Promise.withResolvers();
-  const { google } = picker(t, (_, signal) => {
-    started.resolve(signal);
-    return response.promise;
-  });
-  const { session, read, calls } = fixture(t, [], undefined, google);
+  const { google } = picker(t);
+  const { session, read, calls } = fixture(
+    t,
+    [
+      config,
+      () => {
+        started.resolve();
+        return response.promise;
+      },
+    ],
+    undefined,
+    google,
+  );
   await session.restore();
   const login = session.loginWithGoogle();
-  const signal = await started.promise;
+  await started.promise;
   await session.logout();
-  assert.equal(signal.aborted, true);
-  response.resolve(tokens());
+  assert.equal(calls[1].signal.aborted, true);
+  response.resolve(Response.json(tokens()));
   await login;
   assert.equal(session.snapshot().status, "guest");
   assert.equal(read(), null);
-  assert.equal(calls.length, 0);
+  assert.equal(calls.length, 2);
+});
+
+// The deployed schema leaves code open. These are synthetic cases exercising
+// the failure categories and forward-compatible fallback.
+test("Google failures use local copy and never leak server messages or retry for registration", async (t) => {
+  for (const [status, suffix, error] of [
+    [400, "ROLE_HINT_REQUIRED", "googleExisting"],
+    [401, "EMAIL_NOT_VERIFIED", "googleUnverified"],
+    [403, "ROLE_NOT_ALLOWED", "denied"],
+    [403, "ACCOUNT_DISABLED", "googleInactive"],
+    [409, "LINK_CONFLICT", "googleConflict"],
+    [400, "CLIENT_INVALID", "googleUnavailable"],
+    [401, "UNKNOWN", "google"],
+    [200, "UNKNOWN", "google"],
+  ]) {
+    const { google } = picker(t);
+    const { session, calls, read } = fixture(
+      t,
+      [
+        config,
+        () =>
+          Response.json(
+            { error: true, code: "STAFF_GOOGLE_" + suffix, message: "private" },
+            { status },
+          ),
+      ],
+      undefined,
+      google,
+    );
+    await session.restore();
+    await session.loginWithGoogle();
+    assert.deepEqual(session.snapshot(), { status: "guest", error });
+    assert.ok(en[messages[error]] && fa[messages[error]]);
+    assert.equal(calls.length, 2);
+    assert.equal(read(), null);
+    t.mock.restoreAll();
+  }
 });
